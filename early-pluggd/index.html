@@ -1,0 +1,829 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Pluggd 3D prototype</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE: calm usability-test rig. One task at a time.
+   IDEA: a product on a turntable beside the phone that controls it.
+   PICTURE: the 3D Pluggd borrow box; the phone (lo-fi wireframe) drives it.
+   COLOUR and TYPE: off-white unit, charcoal trim, one lime accent; Space Grotesk + Inter.
+   LAYOUT: header, task card, stage + phone, status line, footer. Stacks under 900px. */
+:root{--bg:#f3f2ee;--ink:#151515;--muted:#5d5d57;--line:#d7d5ce;--card:#fff;--stage:#e5e3dc;--chip:#ecebe6;--accent:#c6f432;--focus:#1f5eff;--ok:#1f7a3d;--shadow:0 1px 2px rgba(0,0,0,.06),0 8px 24px rgba(0,0,0,.06)}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#111210;--ink:#ecebe6;--muted:#a3a39c;--line:#30312e;--card:#1a1b19;--stage:#1b1c1a;--chip:#252623;--focus:#8fb0ff;--ok:#7bd99a;--shadow:none}}
+:root[data-theme=dark]{--bg:#111210;--ink:#ecebe6;--muted:#a3a39c;--line:#30312e;--card:#1a1b19;--stage:#1b1c1a;--chip:#252623;--focus:#8fb0ff;--ok:#7bd99a;--shadow:none}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:15px/1.5 Inter,system-ui,sans-serif;overflow-x:clip;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+button{font:inherit;color:inherit}
+:focus-visible{outline:3px solid var(--focus);outline-offset:2px}
+.wrap{max-width:1240px;margin:0 auto;padding:0 max(2.5vw,14px)}
+header.top{display:flex;align-items:baseline;gap:12px;flex-wrap:wrap;padding:18px 0 12px}
+header h1{font:700 30px/1.05 "Space Grotesk",Inter,sans-serif;margin:0;letter-spacing:-.02em}
+header h1 i{font-style:normal;background:var(--accent);color:#111;padding:0 6px;border-radius:6px}
+header p{margin:0;color:var(--muted)}
+.task{display:flex;align-items:center;gap:12px 16px;flex-wrap:wrap;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px 14px;margin-bottom:14px}
+.task .n{flex:none;font:700 13px Inter;background:var(--chip);color:var(--ink);border:0;border-radius:999px;padding:0 10px;min-height:36px;cursor:pointer}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+.task p{margin:0;flex:1 1 320px;font-size:16px}
+.task .done{color:var(--ok);font-weight:600}
+.task .cd{color:var(--muted)}
+.btn{min-height:44px;padding:0 16px;border-radius:12px;border:1px solid var(--line);background:var(--card);cursor:pointer;font-weight:500}
+.btn.primary{background:#111;color:#fff;border-color:#111}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]) .btn.primary{background:var(--accent);color:#111;border-color:var(--accent)}}
+:root[data-theme=dark] .btn.primary{background:var(--accent);color:#111;border-color:var(--accent)}
+.btn[hidden]{display:none}
+.grid{display:grid;grid-template-columns:minmax(0,1fr) 330px;gap:16px}
+.stage{position:relative;height:clamp(340px,62vh,620px);background:var(--stage);border-radius:18px;overflow:hidden;touch-action:none}
+.stage canvas{position:absolute;inset:0;width:100%;height:100%;display:block;outline:none;cursor:grab}
+.stage canvas:active{cursor:grabbing}
+.stage canvas:focus-visible{box-shadow:inset 0 0 0 3px var(--focus)}
+.unitseg{position:absolute;left:12px;top:12px;z-index:2;display:flex;background:color-mix(in srgb,var(--card) 88%,transparent);border-radius:12px;padding:4px;gap:4px;box-shadow:var(--shadow)}
+.unitseg button{min-height:38px;border:0;border-radius:9px;background:transparent;padding:0 12px;cursor:pointer;font-size:13.5px;font-weight:500}
+.unitseg button[aria-pressed=true]{background:#151515;color:#fff}
+.toast{position:absolute;top:12px;left:50%;transform:translate(-50%,-140%);width:min(360px,calc(100% - 24px));background:rgba(250,250,248,.96);color:#111;border-radius:18px;padding:10px 12px;display:flex;gap:10px;box-shadow:0 10px 30px rgba(0,0,0,.18);transition:transform .35s cubic-bezier(.2,.8,.2,1);z-index:3}
+.toast:not(.on){visibility:hidden;transition:transform .35s,visibility 0s .35s}
+.toast.on{transform:translate(-50%,0)}
+.toast .ic{flex:none;width:36px;height:36px;border-radius:9px;background:#111;color:var(--accent);display:grid;place-items:center;font:700 18px "Space Grotesk"}
+.toast b{display:block;font-size:13.5px}.toast small{color:#666;font-size:11.5px;float:right;margin-left:8px}
+.toast p{margin:1px 0 0;font-size:13px;line-height:1.35}
+.device{display:flex;height:clamp(340px,62vh,620px)}
+.phone{outline:1px solid var(--line);flex:1;min-height:0;aspect-ratio:9/18.6;max-width:100%;margin:0 auto;background:#111;border-radius:40px;padding:10px;box-shadow:var(--shadow)}
+.screen{position:relative;height:100%;background:#fff;color:#151515;border-radius:31px;overflow:hidden;display:flex;flex-direction:column;font-size:13px}
+.status{min-height:44px;display:flex;align-items:center;font-size:14px;color:var(--muted);padding:8px 0}
+footer{font-size:12.5px;color:var(--muted);border-top:1px solid var(--line);padding:12px 0 24px}
+/* phone: hi-fi */
+.screen{background:#f6f5f1;font-family:Inter,system-ui,sans-serif;-webkit-font-smoothing:antialiased}
+.sb{display:flex;justify-content:space-between;align-items:center;height:44px;padding:4px 22px 0 30px;font:600 14px/1 Inter,system-ui,sans-serif;letter-spacing:-.01em;flex:none;position:relative;z-index:2;color:#111}
+.sb svg{display:block}.sb .ico{display:flex;gap:6px;align-items:center}
+.sb.sb-light{color:#fff}
+.island{position:absolute;left:50%;top:9px;transform:translateX(-50%);width:31%;max-width:96px;height:26px;border-radius:14px;background:#000}
+.appbar{display:flex;align-items:center;justify-content:space-between;padding:2px 18px 6px;flex:none}
+.wm{font:700 19px/1 "Space Grotesk",Inter,sans-serif;letter-spacing:-.02em}
+.wm span{background:#c6f432;border-radius:5px;padding:0 3px;margin-left:1px}
+.loc{display:inline-flex;align-items:center;gap:4px;font-size:11.5px;color:#55554f;background:#ecebe5;border-radius:999px;padding:4px 9px 4px 7px}
+.body{flex:1;overflow-y:auto;padding:6px 18px 18px;display:flex;flex-direction:column;gap:12px;scrollbar-width:none}
+.body>*{flex:none}
+.how ol{list-style:none;margin:10px 0 0;padding:0;display:flex;flex-direction:column;gap:10px}
+.how li{display:flex;gap:10px;align-items:flex-start}
+.how li i{flex:none;width:24px;height:24px;border-radius:50%;background:#c6f432;display:grid;place-items:center;font:700 12px/1 'Space Grotesk',Inter,sans-serif;font-style:normal}
+.how li b{display:block;font-size:13.5px}.how li span{font-size:12.5px;color:#6b6b65;line-height:1.4}
+.dim{position:absolute;inset:0;background:rgba(0,0,0,.35);z-index:3}
+.sheet{position:absolute;left:0;right:0;bottom:0;z-index:4;background:#f6f5f1;border-radius:24px 24px 31px 31px;padding:10px 16px 20px;display:flex;flex-direction:column;gap:12px;box-shadow:0 -8px 24px rgba(0,0,0,.18)}
+.sheet .sheetcard{box-shadow:none}
+.grab{width:38px;height:5px;border-radius:3px;background:#cfcec8;margin:0 auto}
+.ill{border-radius:18px;overflow:hidden}
+.foot{flex:none;padding:10px 18px 18px;box-shadow:0 -1px 0 #e6e5df}
+.loanlist .kv{padding:7px 0}
+.body h2{font:700 23px/1.12 "Space Grotesk",Inter,sans-serif;margin:0;letter-spacing:-.02em}
+.body p{margin:0}
+.mut{color:#6b6b65;font-size:13px;line-height:1.4}.fine{font-size:11.5px;color:#7a7a74;line-height:1.4}
+.eyebrow{font-size:12px;color:#6b6b65;font-weight:500}
+.row{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.push{margin-top:auto!important}
+.opens{display:inline-flex;align-items:center;gap:6px;background:#c6f432;color:#111;border-radius:999px;padding:5px 11px 5px 8px;font-weight:600;font-size:12px}
+.opens i{width:16px;height:16px;border-radius:50%;background:#111;color:#c6f432;display:grid;place-items:center;font:700 10px/1 Inter;font-style:normal}
+.btn-p,.btn-s,.btn-l{min-height:52px;border-radius:16px;font-weight:600;font-size:15px;padding:0 18px;cursor:pointer;width:100%;border:0;display:flex;align-items:center;justify-content:center;gap:8px}
+.btn-p{background:#151515;color:#fff}
+.btn-s{background:#fff;color:#151515;box-shadow:inset 0 0 0 1px #dcdad3}
+.btn-l{background:#c6f432;color:#111}
+.btn-p.hold{position:relative;overflow:hidden;isolation:isolate;transition:color .15s}
+.btn-p.hold::before{content:"";position:absolute;inset:0;width:calc(var(--p,0)*100%);background:#c6f432;z-index:-1}
+.btn-p.hold.holding{color:#111}
+.back{align-self:flex-start;display:inline-flex;align-items:center;gap:4px;background:#fff;border:0;box-shadow:inset 0 0 0 1px #e2e0da;border-radius:999px;min-height:36px;padding:0 12px 0 8px;font-size:13px;cursor:pointer;color:#151515}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.pc{border:0;background:#fff;border-radius:18px;padding:8px 8px 10px;text-align:left;cursor:pointer;display:flex;flex-direction:column;gap:2px;box-shadow:0 1px 2px rgba(20,20,10,.06),0 6px 18px rgba(20,20,10,.05);color:#151515}
+.pc:hover{box-shadow:0 0 0 2px #151515}
+.thumb{border-radius:13px;display:grid;place-items:center;aspect-ratio:1.25;margin-bottom:6px}
+.thumb svg{width:72%;height:72%}
+.pc b{font-size:13px;line-height:1.2;font-weight:600}
+.pc span{font-size:11.5px;color:#6b6b65;display:flex;align-items:center;gap:5px}
+.dot{width:7px;height:7px;border-radius:50%;background:#2fb36a;display:inline-block}
+.sheetcard{background:#fff;border-radius:20px;padding:14px;box-shadow:0 1px 2px rgba(20,20,10,.06),0 6px 18px rgba(20,20,10,.05)}
+.kv{display:flex;justify-content:space-between;gap:12px;font-size:13px;padding:9px 0}.kv+.kv{border-top:1px solid #efeee9}
+.kv span{color:#6b6b65}.kv b{text-align:right;font-weight:600}
+.hero{border-radius:20px;display:grid;place-items:center;height:150px}.hero svg{height:78%}
+.notice{display:flex;gap:10px;background:#f1f8d8;border-radius:16px;padding:12px 13px}
+.notice svg{flex:none;margin-top:1px}
+.notice b{display:block;font-size:13.5px}.notice p{font-size:12.5px;color:#4d5a20;margin-top:2px}
+.okc{width:58px;height:58px;border-radius:50%;background:#c6f432;display:grid;place-items:center}
+.dark{background:#151515;color:#fff;border-radius:20px;padding:16px}
+.dark .eyebrow{color:#a5a59e}.dark .num{font:700 40px/1 "Space Grotesk",Inter,sans-serif;color:#c6f432;letter-spacing:-.02em}
+.dark .due{font:600 20px/1.2 "Space Grotesk",Inter,sans-serif;margin-top:2px}
+.opt{border:0;background:#fff;border-radius:16px;padding:12px;text-align:left;cursor:pointer;display:flex;gap:12px;align-items:center;width:100%;min-height:44px;box-shadow:inset 0 0 0 1px #e2e0da;color:#151515}
+.opt .oi{flex:none;width:40px;height:40px;border-radius:12px;background:#f1f0ea;display:grid;place-items:center}
+.opt b{display:block;font-size:14px}.opt span{font-size:12px;color:#6b6b65}
+.opt.sel{box-shadow:inset 0 0 0 2px #151515;background:#fbfbf8}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chip{display:inline-flex;align-items:center;min-height:36px;border:0;box-shadow:inset 0 0 0 1px #dcdad3;border-radius:999px;padding:0 12px;font-size:12.5px;background:#fff;color:#151515;cursor:pointer}
+.chip.on{background:#151515;color:#fff;box-shadow:none}
+.lock{flex:1;display:flex;flex-direction:column;align-items:center;padding:24px 22px 26px;color:#fff;background:radial-gradient(120% 70% at 80% 10%,#4b5a1f 0%,transparent 55%),radial-gradient(90% 60% at 10% 90%,#28362e 0%,transparent 60%),#121411;margin-top:-44px;padding-top:70px}
+.lk-date{font-size:15px;font-weight:500;opacity:.9}
+.lk-time{font:600 72px/1 "Space Grotesk",Inter;letter-spacing:-.03em;margin-top:2px}
+.lk-foot{margin-top:auto;width:100%;display:flex;justify-content:space-between}
+.lk-btn{width:50px;height:50px;border-radius:50%;border:0;background:rgba(255,255,255,.16);backdrop-filter:blur(8px);display:grid;place-items:center;cursor:pointer;color:#fff}
+.lk-hint{margin-top:auto;align-self:flex-end;position:relative;background:rgba(255,255,255,.94);color:#151515;font-size:12.5px;font-weight:600;line-height:1.35;border-radius:14px;padding:9px 12px;margin-bottom:12px;text-align:right;box-shadow:0 6px 18px rgba(0,0,0,.3)}
+.lk-hint span{position:absolute;right:18px;bottom:-6px;width:12px;height:12px;background:rgba(255,255,255,.94);transform:rotate(45deg)}
+.lock .lk-foot{margin-top:0}
+.cam-btn{box-shadow:0 0 0 0 rgba(198,244,50,.7);animation:ring 1.8s ease-out infinite}
+@keyframes ring{0%{box-shadow:0 0 0 0 rgba(198,244,50,.7)}80%,100%{box-shadow:0 0 0 14px rgba(198,244,50,0)}}
+@media (prefers-reduced-motion:reduce){.cam-btn{animation:none;box-shadow:0 0 0 3px #c6f432}}
+.cam{flex:1;background:#0d0e0c;margin-top:-44px;padding-top:44px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;color:#fff;position:relative}
+.vf{position:relative;width:62%;aspect-ratio:1;border-radius:18px;display:grid;place-items:center}
+.vf::before{content:"";position:absolute;inset:0;border-radius:18px;border:3px solid #c6f432;animation:lockon .9s ease-out}
+@keyframes lockon{from{transform:scale(1.25);opacity:0}to{transform:none;opacity:1}}
+.camtag{background:rgba(255,255,255,.14);border-radius:999px;padding:7px 14px;font-size:13px;display:flex;gap:8px;align-items:center}
+.prog{height:6px;background:#e6e5df;border-radius:3px;overflow:hidden}.prog span{display:block;height:100%;background:#151515;border-radius:3px}
+.deck{display:flex;justify-content:center;padding:2px 0}
+.swipe{width:100%;background:#fff;border-radius:22px;padding:10px 10px 14px;box-shadow:0 2px 4px rgba(20,20,10,.06),0 12px 28px rgba(20,20,10,.08);touch-action:pan-y;cursor:grab;user-select:none}
+.swipe .thumb{aspect-ratio:1.5}
+.swipe h3{font:700 18px/1.2 "Space Grotesk",Inter,sans-serif;margin:4px 4px 4px}
+.swipe p{margin:0 4px}
+.tag{display:inline-flex;margin:0 4px 6px;background:#f1f8d8;color:#3f4b14;border-radius:999px;padding:3px 9px;font-size:11.5px;font-weight:600}
+.acts{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.scan{position:relative;height:250px;background:linear-gradient(180deg,#3a3a35,#23231f);border-radius:20px;overflow:hidden}
+.scan .drawer{position:absolute;inset:14% 8% 10%;border-radius:10px;background:#5b544a;box-shadow:inset 0 10px 20px rgba(0,0,0,.35)}
+.box{position:absolute;border:2.5px solid #c6f432;border-radius:9px;opacity:0;animation:pop .35s forwards}
+.box i{position:absolute;top:-11px;left:6px;background:#c6f432;color:#111;font-style:normal;font-size:10.5px;font-weight:600;padding:2px 7px;border-radius:999px}
+.box svg{width:100%;height:100%}
+@keyframes pop{from{opacity:0;transform:scale(.9)}to{opacity:1;transform:none}}
+@media (prefers-reduced-motion:reduce){.box{animation:none;opacity:1}.toast{transition:none}.vf::before{animation:none}}
+@media (max-width:900px){.grid{grid-template-columns:minmax(0,1fr)}.device{height:auto}.phone{flex:none;height:620px;width:min(320px,100%)}}
+@media (max-width:600px){header h1{font-size:26px}.phone{height:590px}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="top"><h1>plug<i>gd</i></h1><p>London's shared drawer · 3D test prototype</p></header>
+
+  <section class="task" aria-live="polite">
+    <label class="sr" for="taskNum">Task</label><select class="n" id="taskNum"></select>
+    <p id="taskText"></p>
+    <button class="btn primary" id="nextTask" hidden>Next task →</button>
+    <button class="btn" id="resetBtn">Reset task</button>
+  </section>
+
+  <div class="grid">
+    <section class="stage" id="stage" aria-label="3D model of the Pluggd box. It reacts to what you do on the phone.">
+      <div class="unitseg" role="group" aria-label="Which unit"><button data-unit="box" aria-pressed="true">Borrow box</button><button data-unit="bin" aria-pressed="false">Drop bin</button></div>
+      <canvas id="c" tabindex="0" aria-label="Pluggd box. Drag or use arrow keys to look around."></canvas>
+      <div class="toast" id="toast" role="status" aria-live="polite"><div class="ic">P</div><div><small id="tTime">now</small><b id="tTitle"></b><p id="tBody"></p></div></div>
+    </section>
+    <aside class="device" aria-label="Phone"><div class="phone"><div class="screen" id="screen"></div></div></aside>
+  </div>
+
+  <div class="status" id="status" aria-live="polite">Pluggd box KX-04 at King's Cross is ready.</div>
+  <footer>Usability-test prototype. Use the phone; the box reacts. Accounts, payments, stock and notifications are simulated, and the QR pattern is decorative.</footer>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+(function(){
+'use strict';
+const $=s=>document.querySelector(s);
+const stageEl=$('#stage'),canvas=$('#c'),screenEl=$('#screen');
+let RM=matchMedia('(prefers-reduced-motion: reduce)').matches;
+matchMedia('(prefers-reduced-motion: reduce)').addEventListener('change',e=>RM=e.matches);
+
+/* ---------------- data ---------------- */
+const COMPS=[
+ {name:'Android & new iPhone cable', sub:'USB-C · Android, iPhone 15 and later', type:'cable', col:'#f1f1ee', a:'c', b:'c', start:4},
+ {name:'Older iPhone cable', sub:'Lightning · iPhone 14 and earlier', type:'cable', col:'#fafaf8', a:'c', b:'l', start:3},
+ {name:'Laptop-to-phone cable', sub:'USB-A to USB-C · older laptops', type:'cable', col:'#2b2c2a', a:'a', b:'c', start:3},
+ {name:'UK wall charger', sub:'30 W plug · use with any cable', type:'adapter', col:'#f4f4f1', start:3}
+];
+const DECK=[
+ {name:'USB-C ↔ USB-C cable', note:'You have 3 like this.', k:['#f1f1ee','c','c']},
+ {name:'USB-C ↔ USB-C cable', note:'Your second spare.', k:['#2b2c2a','c','c']},
+ {name:'USB-C → Lightning cable', note:'From an old iPhone.', k:['#fafaf8','c','l']},
+ {name:'Micro-USB cable', note:'Frayed near the plug. Still counts: we recycle it properly.', k:['#8a7f72','a','m']},
+ {name:'UK wall plug, 5 W', note:'Too slow for today’s phones.', k:null}
+];
+const BASE=new Date(2026,10,23,14,2).getTime();
+const TASKS=[
+ {text:'Your phone is on 4%. Borrow a cable from the box.',setup:()=>{}},
+ {text:"Your phone is charged. Give the cable back.",setup:()=>{S.user.card=true;S.user.opens=2;S.clock=40;S.user.loan={idx:0,name:COMPS[0].name,start:0};COMPS[0].count--;setItem(0);S.web='loan'}},
+ {text:"You've used your 3 free opens. Get more opens without paying, then borrow a cable.",setup:()=>{S.user.card=true;S.user.opens=0;S.web='pick'}},
+ {view:'bin',text:'You have an old vape and a frayed cable in your bag. Get rid of both at the Pluggd drop bin.',setup:()=>{S.user.opens=0}}
+];
+
+/* ---------------- state ---------------- */
+const S={task:0};
+function fresh(){
+  Object.assign(S,{sheet:null,howOpen:false,spare:null,reminded:false,clock:0,mode:'web',web:'lock',sel:null,paid:false,pending:null,done:false,
+    user:{card:false,opens:3,loan:null,given:0},
+    app:{screen:'home',idx:0,give:[],route:'point',day:'Thu 26'},binp:{screen:'home',sel:null,dropped:[]},anims:[]});
+}
+const hhmm=m=>{const d=new Date(BASE+m*60000);return String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0')};
+const fullDue=m=>{const d=new Date(BASE+m*60000);return ['Sun','Mon','Tue','Wed','Thu','Fri','Sat'][d.getDay()]+' '+d.getDate()+' '+['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'][d.getMonth()]+', '+hhmm(m)};
+const left=m=>m>=60?`${Math.floor(m/60)} h left`:`${Math.max(0,m)} min left`;
+const dayTime=m=>{const d=new Date(BASE+m*60000);return ['Sun','Mon','Tue','Wed','Thu','Fri','Sat'][d.getDay()]+' '+hhmm(m)};
+
+/* ---------------- feedback ---------------- */
+let actx=null;
+function chime(kind){
+  try{
+    actx=actx||new (window.AudioContext||window.webkitAudioContext)();if(actx.state==='suspended')actx.resume();
+    ({ok:[660,880],open:[523,659,784],tap:[1200]}[kind]||[600]).forEach((f,i)=>{
+      const o=actx.createOscillator(),g=actx.createGain(),t=actx.currentTime+i*0.11;o.frequency.value=f;
+      g.gain.setValueAtTime(0.0001,t);g.gain.exponentialRampToValueAtTime(0.12,t+0.02);g.gain.exponentialRampToValueAtTime(0.0001,t+0.25);
+      o.connect(g).connect(actx.destination);o.start(t);o.stop(t+0.3)});
+  }catch(e){}
+}
+const setStatus=m=>$('#status').textContent=m;
+let toastT=null;
+function toast(title,body,when){$('#tTitle').textContent=title;$('#tBody').textContent=body;$('#tTime').textContent=when||'now';const t=$('#toast');t.classList.add('on');clearTimeout(toastT);toastT=setTimeout(()=>t.classList.remove('on'),4200)}
+const timers=[];const after=(ms,fn)=>timers.push(setTimeout(fn,ms));const clearTimers=()=>timers.splice(0).forEach(clearTimeout);
+
+/* ---------------- three ---------------- */
+const renderer=new THREE.WebGLRenderer({canvas,antialias:true});
+renderer.setPixelRatio(Math.min(2,window.devicePixelRatio||1));
+renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;renderer.outputEncoding=THREE.sRGBEncoding;
+const scene=new THREE.Scene(),camera=new THREE.PerspectiveCamera(35,1,0.05,50);
+scene.add(new THREE.HemisphereLight(0xffffff,0x8a8577,0.75));
+const sun=new THREE.DirectionalLight(0xffffff,0.95);sun.position.set(2.2,4,3);sun.castShadow=true;sun.shadow.mapSize.set(2048,2048);
+Object.assign(sun.shadow.camera,{left:-1.6,right:1.6,top:2,bottom:-1,near:0.5,far:10});sun.shadow.bias=-0.0005;scene.add(sun);
+const fillL=new THREE.DirectionalLight(0xffffff,0.25);fillL.position.set(-3,1.5,-1);scene.add(fillL);
+const ground=new THREE.Mesh(new THREE.PlaneGeometry(20,20),new THREE.ShadowMaterial({opacity:0.2}));ground.rotation.x=-Math.PI/2;ground.receiveShadow=true;scene.add(ground);
+function applyStageColour(){renderer.setClearColor(new THREE.Color(getComputedStyle(document.documentElement).getPropertyValue('--stage').trim()||'#e5e3dc'),1)}
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change',applyStageColour);
+
+const std=(c,r=0.85,m=0)=>new THREE.MeshStandardMaterial({color:c,roughness:r,metalness:m});
+const M={body:std('#eceae4'),dark:std('#262725',0.95),floor:std('#3a3b39',0.95),char:std('#1d1e1c',0.7),lime:std('#c6f432',0.6),metal:std('#a9aba6',0.35,0.5),
+  glass:new THREE.MeshBasicMaterial({color:'#d8ecef',transparent:true,opacity:0.16,depthWrite:false}),light:new THREE.MeshBasicMaterial({color:'#fffbe8'})};
+function rrPath(p,cx,cy,w,h,r){const x=cx-w/2,y=cy-h/2;p.moveTo(x+r,y);p.lineTo(x+w-r,y);p.quadraticCurveTo(x+w,y,x+w,y+r);p.lineTo(x+w,y+h-r);p.quadraticCurveTo(x+w,y+h,x+w-r,y+h);p.lineTo(x+r,y+h);p.quadraticCurveTo(x,y+h,x,y+h-r);p.lineTo(x,y+r);p.quadraticCurveTo(x,y,x+r,y);return p}
+const rrShape=(cx,cy,w,h,r)=>rrPath(new THREE.Shape(),cx,cy,w,h,r);
+const rrHole=(cx,cy,w,h,r)=>rrPath(new THREE.Path(),cx,cy,w,h,r);
+const extrude=(shape,depth,b=0.008)=>new THREE.ExtrudeGeometry(shape,{depth,bevelEnabled:b>0,bevelThickness:b,bevelSize:b,bevelSegments:2,curveSegments:8});
+function mesh(geo,mat){const m=new THREE.Mesh(geo,mat);m.castShadow=true;m.receiveShadow=true;return m}
+function boxM(w,h,d,mat,x,y,z){const m=mesh(new THREE.BoxGeometry(w,h,d),mat);m.position.set(x,y,z);return m}
+
+const labels=[];
+function canvasPlane(w,h,pxW,draw,basic){
+  const cv=document.createElement('canvas');cv.width=pxW;cv.height=Math.round(pxW*h/w);
+  const ctx=cv.getContext('2d'),tex=new THREE.CanvasTexture(cv);tex.encoding=THREE.sRGBEncoding;tex.anisotropy=4;
+  const m=new THREE.Mesh(new THREE.PlaneGeometry(w,h),basic?new THREE.MeshBasicMaterial({map:tex}):new THREE.MeshStandardMaterial({map:tex,roughness:0.9}));m.receiveShadow=true;
+  const L={mesh:m,redraw(){ctx.textAlign='left';ctx.textBaseline='alphabetic';ctx.clearRect(0,0,cv.width,cv.height);draw(ctx,cv.width,cv.height);tex.needsUpdate=true}};
+  labels.push(L);L.redraw();return L;
+}
+const DF='"Space Grotesk", Inter, sans-serif',BF='Inter, sans-serif';
+function rr2(ctx,x,y,w,h,r){ctx.beginPath();ctx.moveTo(x+r,y);ctx.arcTo(x+w,y,x+w,y+h,r);ctx.arcTo(x+w,y+h,x,y+h,r);ctx.arcTo(x,y+h,x,y,r);ctx.arcTo(x,y,x+w,y,r);ctx.closePath()}
+
+/* items */
+function plugHead(kind,mat){const g=new THREE.Group();g.add(boxM(0.017,0.03,0.01,mat,0,0,0));g.add(boxM({c:0.011,l:0.008,a:0.016}[kind]||0.01,0.012,0.005,M.metal,0,-0.021,0));return g}
+function makeCable(col,a,b){
+  const g=new THREE.Group(),mat=std(col,0.6);
+  for(let k=0;k<3;k++){const t=mesh(new THREE.TorusGeometry(0.05-k*0.004,0.0062,8,30),mat);t.position.z=k*0.011-0.011;t.rotation.z=k*0.5;t.rotation.y=(k-1)*0.12;g.add(t)}
+  [[-0.028,a],[0.028,b]].forEach(([x,k])=>{const tail=mesh(new THREE.CylinderGeometry(0.0055,0.0055,0.05,8),mat);tail.position.set(x,-0.07,0.005);g.add(tail);const h=plugHead(k,mat);h.position.set(x,-0.108,0.005);g.add(h)});
+  g.add(boxM(0.022,0.013,0.006,M.lime,0.047,0.03,0.012));return g;
+}
+function makeAdapter(col){
+  const g=new THREE.Group(),mat=std(col,0.7);
+  const body=mesh(extrude(rrShape(0,0,0.085,0.085,0.014),0.06,0.006),mat);body.position.z=-0.03;g.add(body);
+  g.add(boxM(0.024,0.008,0.004,M.dark,0,0,0.037));
+  [[0,0.022],[-0.022,-0.015],[0.022,-0.015]].forEach(([x,y])=>g.add(boxM(0.007,0.02,0.03,M.metal,x,y,-0.05)));
+  g.add(boxM(0.022,0.013,0.006,M.lime,0.027,0.03,0.034));g.position.y=0.01;return g;
+}
+const buildItem=c=>{const g=c.type==='cable'?makeCable(c.col,c.a,c.b):makeAdapter(c.col);g.scale.setScalar(1.25);g.traverse(o=>{if(o.isMesh)o.castShadow=true});return g};
+
+/* the box */
+const unit=new THREE.Group();unit.position.set(0,0.06,0);scene.add(unit);
+const W=0.9,H=1.24,HW=0.34,HH=0.26,SLOTS=[[-0.19,0.82],[0.19,0.82],[-0.19,0.49],[0.19,0.49]];
+const fs=rrShape(0,H/2,W,H,0.06);SLOTS.forEach(([x,y])=>fs.holes.push(rrHole(x,y,HW,HH,0.022)));
+unit.add(mesh(extrude(fs,0.2),M.body));
+const back=mesh(extrude(rrShape(0,H/2,W,H,0.06),0.2),M.body);back.position.z=-0.215;unit.add(back);
+unit.add(boxM(W-0.08,0.06,0.38,M.char,0,-0.03,0));
+unit.add(boxM(0.8,0.008,0.004,M.lime,0,0.075,0.21));
+
+const leds=[];
+function makeLed(pos,parent=unit){const mat=new THREE.MeshStandardMaterial({color:'#3a3b38',roughness:0.4,emissive:new THREE.Color(0)});const m=new THREE.Mesh(new THREE.BoxGeometry(0.09,0.01,0.006),mat);m.position.copy(pos);parent.add(m);const L={mat,mode:'off',t:0,next:'off'};leds.push(L);return L}
+SLOTS.forEach(([cx,cy],i)=>{
+  const c=COMPS[i],g=new THREE.Group();g.position.set(cx,cy,0);g.userData={part:'comp',idx:i};unit.add(g);
+  const lw=HW-0.024,lh=HH-0.024;
+  g.add(boxM(lw,lh,0.004,M.dark,0,0,0.012));g.add(boxM(lw,0.004,0.19,M.dark,0,lh/2,0.107));g.add(boxM(lw,0.004,0.19,M.floor,0,-lh/2,0.107));
+  g.add(boxM(0.004,lh,0.19,M.dark,-lw/2,0,0.107));g.add(boxM(0.004,lh,0.19,M.dark,lw/2,0,0.107));
+  const strip=new THREE.Mesh(new THREE.BoxGeometry(lw-0.04,0.003,0.03),M.light);strip.position.set(0,lh/2-0.004,0.17);g.add(strip);
+  const pivot=new THREE.Group();pivot.position.set(cx,cy+HH/2+0.006,0.214);pivot.userData={part:'door',idx:i};unit.add(pivot);
+  const fr=rrShape(0,-HH/2,HW+0.012,HH+0.012,0.024);fr.holes.push(rrHole(0,-HH/2,HW-0.04,HH-0.045,0.016));
+  pivot.add(mesh(extrude(fr,0.01,0.003),M.char));
+  const gl=new THREE.Mesh(new THREE.PlaneGeometry(HW-0.04,HH-0.045),M.glass);gl.position.set(0,-HH/2,0.006);pivot.add(gl);
+  pivot.add(boxM(0.09,0.011,0.012,M.lime,0,-HH+0.008,0.016));
+  const led=makeLed(new THREE.Vector3(cx,cy+HH/2+0.024,0.211));
+  const badge=canvasPlane(0.05,0.05,128,(ctx,w,h)=>{
+    ctx.fillStyle='#1d1e1c';ctx.beginPath();ctx.arc(w/2,h/2,w*0.48,0,7);ctx.fill();
+    ctx.fillStyle='#c6f432';ctx.font=`700 ${h*0.6}px ${DF}`;ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(String(i+1),w/2,h/2+4);
+  },true);
+  badge.mesh.geometry=new THREE.CircleGeometry(0.024,32);badge.mesh.position.set(-HW/2+0.05,-0.05,0.008);pivot.add(badge.mesh);
+  Object.assign(c,{group:g,pivot,rot:0,target:0,item:null,led,count:c.start});
+});
+function drawQR(ctx,ox,oy,s){
+  const n=25,cell=s/n;ctx.fillStyle='#fff';rr2(ctx,ox-s*0.05,oy-s*0.05,s*1.1,s*1.1,s*0.06);ctx.fill();
+  ctx.fillStyle='#111';let seed=7;const rnd=()=>(seed=(seed*9301+49297)%233280)/233280;
+  for(let y=0;y<n;y++)for(let x=0;x<n;x++){const f=(x<8&&y<8)||(x>n-9&&y<8)||(x<8&&y>n-9);if(!f&&rnd()>0.52)ctx.fillRect(ox+x*cell,oy+y*cell,cell+0.5,cell+0.5)}
+  [[0,0],[n-7,0],[0,n-7]].forEach(([x,y])=>{ctx.fillRect(ox+x*cell,oy+y*cell,7*cell,7*cell);ctx.fillStyle='#fff';ctx.fillRect(ox+(x+1)*cell,oy+(y+1)*cell,5*cell,5*cell);ctx.fillStyle='#111';ctx.fillRect(ox+(x+2)*cell,oy+(y+2)*cell,3*cell,3*cell)});
+}
+const sign=canvasPlane(0.8,0.2,1024,(ctx,w,h)=>{
+  ctx.fillStyle='#1d1e1c';rr2(ctx,0,0,w,h,28);ctx.fill();
+  ctx.fillStyle='#c6f432';ctx.font=`700 ${h*0.4}px ${DF}`;ctx.textBaseline='middle';ctx.fillText('pluggd',44,h*0.42);
+  ctx.fillStyle='#9a9a94';ctx.font=`500 ${h*0.1}px ${BF}`;ctx.fillText("KX-04 · King's Cross, London N1",46,h*0.74);
+  const s=h*0.74,ox=w-44-s,oy=(h-s)/2;drawQR(ctx,ox,oy,s);
+  ctx.textAlign='right';ctx.fillStyle='#f3f2ee';ctx.font=`700 ${h*0.15}px ${DF}`;ctx.fillText('Scan to',ox-30,h*0.4);ctx.fillText('borrow →',ox-30,h*0.6);
+},true);
+sign.mesh.position.set(0,1.105,0.2095);unit.add(sign.mesh);
+const STEPS=[['Scan the QR','No app needed','scan'],['Take a cable','3 free opens','take'],['Return it','Any box, within 48 h','ret'],['Give spares','+1 open each','give']];
+function icon(ctx,kind,x,y,u){
+  ctx.save();ctx.translate(x,y);ctx.strokeStyle='#1d1e1c';ctx.fillStyle='#1d1e1c';ctx.lineWidth=u*0.09;ctx.lineCap='round';ctx.lineJoin='round';
+  const rr=(a,b,c,d,r)=>{rr2(ctx,a,b,c,d,r);ctx.stroke()};
+  if(kind==='scan'){rr(-u*0.32,-u*0.5,u*0.64,u,u*0.12);[[-0.16,-0.24],[0.02,-0.24],[-0.16,-0.06]].forEach(([a,b])=>ctx.fillRect(a*u,b*u,u*0.14,u*0.14));ctx.fillRect(0.06*u,-0.02*u,u*0.08,u*0.08);ctx.beginPath();ctx.moveTo(-u*0.08,u*0.36);ctx.lineTo(u*0.08,u*0.36);ctx.stroke()}
+  if(kind==='take'){ctx.beginPath();ctx.arc(0,-u*0.1,u*0.3,0,7);ctx.stroke();ctx.beginPath();ctx.arc(0,-u*0.1,u*0.18,0,7);ctx.stroke();[-0.12,0.12].forEach(a=>{ctx.beginPath();ctx.moveTo(a*u,u*0.2);ctx.lineTo(a*u,u*0.42);ctx.stroke();ctx.fillRect(a*u-u*0.06,u*0.38,u*0.12,u*0.14)})}
+  if(kind==='ret'){rr(-u*0.42,-u*0.1,u*0.84,u*0.6,u*0.08);ctx.beginPath();ctx.moveTo(0,-u*0.55);ctx.lineTo(0,u*0.18);ctx.moveTo(-u*0.16,u*0.02);ctx.lineTo(0,u*0.18);ctx.lineTo(u*0.16,u*0.02);ctx.stroke()}
+  if(kind==='give'){rr(-u*0.42,-u*0.2,u*0.84,u*0.62,u*0.06);ctx.beginPath();ctx.moveTo(-u*0.12,u*0.12);ctx.lineTo(u*0.12,u*0.12);ctx.stroke();ctx.beginPath();ctx.arc(-u*0.18,-u*0.36,u*0.14,0,7);ctx.stroke();ctx.beginPath();ctx.arc(u*0.08,-u*0.4,u*0.12,0,7);ctx.stroke();
+    ctx.fillStyle='#c6f432';ctx.beginPath();ctx.arc(u*0.4,-u*0.46,u*0.2,0,7);ctx.fill();ctx.fillStyle='#1d1e1c';ctx.font=`700 ${u*0.22}px ${DF}`;ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText('+1',u*0.4,-u*0.44)}
+  ctx.restore();
+}
+const lower=canvasPlane(0.8,0.24,1024,(ctx,w,h)=>{
+  ctx.fillStyle='#eceae4';ctx.fillRect(0,0,w,h);ctx.fillStyle='#f8f7f3';rr2(ctx,4,4,w-8,h-8,24);ctx.fill();
+  const cw=w/4,u=h*0.3;ctx.textBaseline='middle';
+  STEPS.forEach(([t,sub,k],i)=>{
+    const x=cw*i+cw/2;icon(ctx,k,x,h*0.3,u);
+    ctx.textAlign='center';ctx.fillStyle='#1d1e1c';ctx.font=`700 ${h*0.12}px ${DF}`;ctx.fillText(t,x,h*0.66);
+    ctx.fillStyle='#4b4b46';ctx.font=`500 ${h*0.09}px ${BF}`;ctx.fillText(sub,x,h*0.83);
+    if(i<3){ctx.fillStyle='#8a8a84';ctx.font=`600 ${h*0.14}px ${BF}`;ctx.fillText('→',cw*(i+1),h*0.3)}
+  });
+});
+lower.mesh.position.set(0,0.215,0.2095);unit.add(lower.mesh);
+const qr=new THREE.Group();qr.position.set(0,H+0.014,0);unit.add(qr);
+qr.add(boxM(0.4,0.012,0.28,M.char,0,0,0));
+const qrFace=canvasPlane(0.38,0.26,768,(ctx,w,h)=>{
+  ctx.fillStyle='#1d1e1c';ctx.fillRect(0,0,w,h);
+  const q=h*0.76,qx=h*0.12,qy=(h-q)/2;drawQR(ctx,qx,qy,q);
+  const tx=qx+q+h*0.1,maxW=w-tx-h*0.08;
+  const fit=(t,size,weight,font)=>{let s=size;ctx.font=`${weight} ${s}px ${font}`;while(ctx.measureText(t).width>maxW&&s>8){s-=2;ctx.font=`${weight} ${s}px ${font}`}};
+  ctx.textBaseline='middle';ctx.fillStyle='#c6f432';
+  fit('borrow',h*0.17,700,DF);const big=parseFloat(ctx.font.split(' ')[1]);
+  ctx.font=`700 ${big}px ${DF}`;ctx.fillText('Scan to',tx,h*0.3);ctx.fillText('borrow',tx,h*0.3+big*1.05);
+  ctx.fillStyle='#f3f2ee';fit('No app needed',h*0.075,500,BF);ctx.fillText('No app needed',tx,h*0.68);
+  ctx.fillStyle='#9a9a94';fit('No app needed',h*0.065,500,BF);ctx.fillText('KX-04',tx,h*0.79);
+},true);
+qrFace.mesh.rotation.x=-Math.PI/2;qrFace.mesh.position.y=0.0065;qr.add(qrFace.mesh);
+unit.traverse(o=>{if(o.isMesh&&o.material!==M.glass&&o.material!==M.light)o.castShadow=true});
+
+
+/* ---------------- drop bin (separate view) ---------------- */
+const bin=new THREE.Group();bin.position.set(0,0.06,0);bin.visible=false;scene.add(bin);
+const SECT=[
+  {x:-0.29,name:'Cables',sub:'Back in boxes',col:'#c6f432'},
+  {x:0,name:'Plugs',sub:'Tested, reused',col:'#c6f432'},
+  {x:0.29,name:'Batteries & vapes',sub:'Recycled safely',col:'#ff8a3d'}
+];
+const bfs=rrShape(0,H/2,W,H,0.06);
+SECT.forEach(s=>{bfs.holes.push(rrHole(s.x,0.8,0.22,0.06,0.02));bfs.holes.push(rrHole(s.x,0.38,0.25,0.38,0.02))});
+bin.add(mesh(extrude(bfs,0.2),M.body));
+const bback=mesh(extrude(rrShape(0,H/2,W,H,0.06),0.2),M.body);bback.position.z=-0.215;bin.add(bback);
+bin.add(boxM(W-0.08,0.06,0.38,M.char,0,-0.03,0));
+bin.add(boxM(0.8,0.008,0.004,M.lime,0,0.075,0.21));
+const binSign=canvasPlane(0.8,0.2,1024,(ctx,w,h)=>{
+  ctx.fillStyle='#1d1e1c';rr2(ctx,0,0,w,h,28);ctx.fill();
+  ctx.fillStyle='#c6f432';ctx.font=`700 ${h*0.4}px ${DF}`;ctx.textBaseline='middle';ctx.fillText('pluggd',44,h*0.36);
+  ctx.fillStyle='#f3f2ee';ctx.font=`600 ${h*0.13}px ${BF}`;ctx.fillText('Drop bin',46,h*0.66);
+  ctx.fillStyle='#9a9a94';ctx.font=`500 ${h*0.09}px ${BF}`;ctx.fillText("KX-04 · King's Cross, London N1",46,h*0.84);
+  const s=h*0.74,ox=w-44-s,oy=(h-s)/2;drawQR(ctx,ox,oy,s);
+  ctx.textAlign='right';ctx.fillStyle='#f3f2ee';ctx.font=`700 ${h*0.15}px ${DF}`;ctx.fillText('Scan to',ox-30,h*0.4);ctx.fillText('drop off →',ox-30,h*0.6);
+},true);
+binSign.mesh.position.set(0,1.105,0.2095);bin.add(binSign.mesh);
+const binFoot=canvasPlane(0.8,0.05,1024,(ctx,w,h)=>{ctx.fillStyle='#eceae4';ctx.fillRect(0,0,w,h);ctx.fillStyle='#1d1e1c';ctx.textAlign='center';ctx.textBaseline='middle';ctx.font=`600 ${h*0.5}px ${BF}`;ctx.fillText('Snap a photo of your item · we open the right slot · +1 open each',w/2,h/2)});
+binFoot.mesh.position.set(0,0.125,0.2095);bin.add(binFoot.mesh);
+function makeVape(col){const g=new THREE.Group();g.add(boxM(0.034,0.1,0.02,std(col,0.5),0,0,0));g.add(boxM(0.022,0.025,0.014,M.char,0,0.062,0));g.add(boxM(0.02,0.006,0.021,M.metal,0,-0.03,0));return g}
+function makeBattery(){const g=new THREE.Group();const b=mesh(new THREE.CylinderGeometry(0.011,0.011,0.05,16),std('#2f6fd6',0.5));g.add(b);const t=mesh(new THREE.CylinderGeometry(0.011,0.011,0.012,16),std('#d8a43a',0.4,0.3));t.position.y=0.019;g.add(t);const n=mesh(new THREE.CylinderGeometry(0.004,0.004,0.005,10),M.metal);n.position.y=0.027;g.add(n);return g}
+function dropModel(kind){
+  if(kind==='cable'){const k=makeCable('#8a7f72','a','m');k.children.forEach(o=>{if(o.material===M.lime)o.visible=false});return k}
+  if(kind==='plug'){const k=makeAdapter('#f4f4f1');k.scale.setScalar(0.8);return k}
+  if(kind==='vape')return makeVape('#7d4fd1');
+  return makeBattery();
+}
+const binPile=[0,0,0];
+SECT.forEach((s,i)=>{
+  bin.add(boxM(0.21,0.05,0.004,M.dark,s.x,0.8,0.03));
+  bin.add(boxM(0.24,0.36,0.004,M.dark,s.x,0.38,0.012));
+  bin.add(boxM(0.24,0.006,0.19,M.floor,s.x,0.2,0.105));
+  const lt=new THREE.Mesh(new THREE.BoxGeometry(0.2,0.003,0.03),M.light);lt.position.set(s.x,0.555,0.17);bin.add(lt);
+  const gl=new THREE.Mesh(new THREE.PlaneGeometry(0.25,0.38),M.glass);gl.position.set(s.x,0.38,0.2095);bin.add(gl);
+  const pv=new THREE.Group();pv.position.set(s.x,0.835,0.214);pv.userData={part:'slot',idx:i};bin.add(pv);
+  pv.add(boxM(0.25,0.078,0.012,M.char,0,-0.039,0.006));
+  pv.add(boxM(0.08,0.008,0.008,std(s.col,0.6),0,-0.068,0.014));
+  const led=makeLed(new THREE.Vector3(s.x,0.872,0.211),bin);
+  const lab=canvasPlane(0.27,0.085,512,(ctx,w,h)=>{
+    ctx.fillStyle='#eceae4';ctx.fillRect(0,0,w,h);
+    ctx.fillStyle=s.col;ctx.beginPath();ctx.arc(h*0.42,h*0.5,h*0.3,0,7);ctx.fill();
+    ctx.fillStyle='#1d1e1c';ctx.font=`700 ${h*0.34}px ${DF}`;ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(String(i+1),h*0.42,h*0.52);
+    ctx.textAlign='left';ctx.font=`700 ${h*(s.name.length>10?0.24:0.3)}px ${DF}`;ctx.fillText(s.name,h*0.86,h*0.36);
+    ctx.fillStyle='#5d5d57';ctx.font=`500 ${h*0.21}px ${BF}`;ctx.fillText(s.sub,h*0.86,h*0.7);
+  });
+  lab.mesh.position.set(s.x,0.945,0.2095);bin.add(lab.mesh);
+  Object.assign(s,{pivot:pv,rot:0,target:0,led});
+});
+const binPileGroup=new THREE.Group();bin.add(binPileGroup);
+function pileAdd(i,obj){const s=SECT[i];obj.position.set(s.x+(Math.random()-0.5)*0.12,0.215+binPile[i]*0.012,0.06+Math.random()*0.1);obj.rotation.set(Math.PI/2,0,Math.random()*6);binPile[i]++;binPileGroup.add(obj)}
+function seedBin(){
+  binPileGroup.clear();binPile.fill(0);
+  ['cable','cable','cable'].forEach(k=>pileAdd(0,dropModel(k)));
+  ['plug','plug'].forEach(k=>pileAdd(1,dropModel(k)));
+  ['battery','battery','battery','vape','battery','vape'].forEach(k=>pileAdd(2,dropModel(k)));
+  SECT.forEach(s=>{s.target=0;s.rot=0;s.pivot.rotation.x=0;setLed(s.led,'ready')});
+}
+bin.traverse(o=>{if(o.isMesh&&o.material!==M.glass&&o.material!==M.light)o.castShadow=true});
+function binOpen(i){const s=SECT[i];s.target=-1.2;setLed(s.led,'flash','open');chime('open');glide({theta:0.18,phi:1.36,dist:Math.max(1.35,fitDist()*0.55),target:new THREE.Vector3(s.x*0.7,0.06+0.62,0.1)})}
+function binDrop(i,kind,done){
+  const s=SECT[i],k=dropModel(kind);chime('drop');
+  const fin=()=>{pileAdd(i,k);s.target=0;setLed(s.led,'ready');after(RM?0:700,()=>glide(VIEWS.front()));done()};
+  if(RM){fin();return}
+  binPileGroup.add(k);k.position.set(s.x,0.8,0.12);let vy=0;const floor=0.215+binPile[i]*0.012;
+  anim(dt=>{vy-=3.6*dt;k.position.y+=vy*dt;k.rotation.x+=dt*4;k.rotation.z+=dt*2;if(k.position.y<=floor){binPileGroup.remove(k);fin();return true}});
+}
+function setView(v){S.view=v;unit.visible=v==='box';bin.visible=v==='bin';$('#taskNum').addEventListener('change',e=>{startTask(+e.target.value);setStatus(`Task ${S.task+1} started.`)});
+document.querySelectorAll('[data-unit]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.unit===v));stageEl.setAttribute('aria-label',v==='box'?'3D model of the Pluggd borrow box. It reacts to what you do on the phone.':'3D model of the Pluggd drop bin. It reacts to what you do on the phone.')}
+
+/* LEDs: blue pulse = ready, green = open/success, amber = attention */
+const LEDC={ready:new THREE.Color('#2f8cff'),open:new THREE.Color('#33d17a'),attn:new THREE.Color('#ffae1a'),off:new THREE.Color(0)};
+function setLed(L,mode,next){L.mode=mode;L.t=0;L.next=next||mode}
+function updLeds(dt,time){leds.forEach(L=>{L.t+=dt;let col=LEDC.off,k=0;
+  if(L.mode==='ready'){col=LEDC.ready;k=RM?0.9:0.45+0.55*(0.5+0.5*Math.sin(time*3))}
+  else if(L.mode==='open'){col=LEDC.open;k=1}
+  else if(L.mode==='flash'){col=LEDC.open;k=RM?1:(Math.sin(L.t*22)>0?1.4:0.2);if(L.t>0.9)setLed(L,L.next)}
+  else if(L.mode==='attn'){col=LEDC.attn;k=RM?1:(Math.sin(L.t*18)>0?1.3:0.2);if(L.t>1)setLed(L,L.next)}
+  L.mat.emissive.copy(col).multiplyScalar(k);L.mat.color.set(L.mode==='off'?'#3a3b38':'#ffffff')})}
+
+/* camera: custom spherical, auto-framing */
+const CAM={theta:0.3,phi:1.3,dist:3,target:new THREE.Vector3(0,0.62,0)};let goal=null;
+const tanH=Math.tan(THREE.MathUtils.degToRad(17.5));
+const fitDist=()=>Math.max(2.6,0.62/(tanH*(camera.aspect||1.4)));
+const VIEWS={
+  front:()=>({theta:0.32,phi:1.3,dist:fitDist(),target:new THREE.Vector3(0,0.68,0)}),
+  sign:()=>({theta:0.1,phi:1.32,dist:Math.max(1.3,fitDist()*0.5),target:new THREE.Vector3(0.12,1.16,0.1)}),
+  door:i=>{const [x,y]=SLOTS[i];return{theta:0.22,phi:1.36,dist:Math.max(1.35,fitDist()*0.55),target:new THREE.Vector3(x*0.7,0.06+y,0.1)}}
+};
+const glide=v=>{goal=v};
+function placeCamera(){const s=Math.sin(CAM.phi);camera.position.set(CAM.target.x+CAM.dist*s*Math.sin(CAM.theta),CAM.target.y+CAM.dist*Math.cos(CAM.phi),CAM.target.z+CAM.dist*s*Math.cos(CAM.theta));camera.lookAt(CAM.target)}
+function updCam(dt){if(!goal)return;const k=RM?1:Math.min(1,dt*3.2);CAM.theta+=(goal.theta-CAM.theta)*k;CAM.phi+=(goal.phi-CAM.phi)*k;CAM.dist+=(goal.dist-CAM.dist)*k;CAM.target.lerp(goal.target,k);if(Math.abs(goal.theta-CAM.theta)+Math.abs(goal.dist-CAM.dist)+CAM.target.distanceTo(goal.target)<0.002)goal=null}
+function snapCam(v){Object.assign(CAM,{theta:v.theta,phi:v.phi,dist:v.dist});CAM.target.copy(v.target);goal=null}
+
+/* look-around input only (no clicking on the box) */
+const ptrs=new Map();let last=null,pinch0=0,start=null,moved=0;
+const ray=new THREE.Raycaster(),ndc=new THREE.Vector2();
+function pick(x,y){
+  const r=canvas.getBoundingClientRect();ndc.set(((x-r.left)/r.width)*2-1,-((y-r.top)/r.height)*2+1);ray.setFromCamera(ndc,camera);
+  for(const h of ray.intersectObject(S.view==='bin'?bin:unit,true)){let o=h.object;while(o&&!o.userData.part)o=o.parent;if(o)return o.userData}
+  return null;
+}
+function clickTarget(p){
+  if(!p)return null;
+  if(S.view==='box'&&S.pending){const i=S.pending.idx;if(p.idx!==i)return null;
+    if(S.pending.kind==='take'&&(p.part==='item'||p.part==='comp'||p.part==='door'))return gotIt;
+    if(S.pending.kind==='return'&&(p.part==='comp'||p.part==='door'||p.part==='item'))return putBack;}
+  if(S.view==='bin'&&S.mode==='bin'&&S.binp.screen==='ident'){const it=DROP_ITEMS.find(d=>d.id===S.binp.sel);if(it&&p.part==='slot'&&p.idx===it.sec)return binDropped;}
+  return null;
+}
+canvas.addEventListener('pointerdown',e=>{canvas.setPointerCapture(e.pointerId);ptrs.set(e.pointerId,{x:e.clientX,y:e.clientY});if(ptrs.size===1){last={x:e.clientX,y:e.clientY};start={x:e.clientX,y:e.clientY};moved=0}else{const [a,b]=[...ptrs.values()];pinch0=Math.hypot(a.x-b.x,a.y-b.y);moved=99}});
+canvas.addEventListener('pointermove',e=>{
+  if(!ptrs.has(e.pointerId)){if(e.pointerType==='mouse')canvas.style.cursor=clickTarget(pick(e.clientX,e.clientY))?'pointer':'';return}
+  ptrs.set(e.pointerId,{x:e.clientX,y:e.clientY});
+  if(ptrs.size===2){const [a,b]=[...ptrs.values()],d=Math.hypot(a.x-b.x,a.y-b.y);if(pinch0)CAM.dist=THREE.MathUtils.clamp(CAM.dist*pinch0/d,1.1,6);pinch0=d;goal=null;return}
+  if(!last)return;moved=Math.max(moved,Math.hypot(e.clientX-start.x,e.clientY-start.y));if(moved<=4)return;
+  const dx=e.clientX-last.x,dy=e.clientY-last.y;
+  CAM.theta-=dx*0.008;CAM.phi=THREE.MathUtils.clamp(CAM.phi-dy*0.008,0.35,1.52);goal=null;
+  last={x:e.clientX,y:e.clientY};
+});
+const endP=e=>{if(!ptrs.has(e.pointerId))return;ptrs.delete(e.pointerId);if(ptrs.size<2)pinch0=0;
+  if(!ptrs.size){if(e.type==='pointerup'&&moved<=4){const fn=clickTarget(pick(e.clientX,e.clientY));if(fn){fn();render()}}last=null;start=null}};
+canvas.addEventListener('pointerup',endP);canvas.addEventListener('pointercancel',endP);
+canvas.addEventListener('wheel',e=>{e.preventDefault();CAM.dist=THREE.MathUtils.clamp(CAM.dist*(1+e.deltaY*0.0012),1.1,6);goal=null},{passive:false});
+canvas.addEventListener('keydown',e=>{const k=e.key;if(k==='ArrowLeft')CAM.theta-=0.08;else if(k==='ArrowRight')CAM.theta+=0.08;else if(k==='ArrowUp')CAM.phi=Math.max(0.35,CAM.phi-0.06);else if(k==='ArrowDown')CAM.phi=Math.min(1.52,CAM.phi+0.06);else return;goal=null;e.preventDefault()});
+
+/* item motion */
+const anim=fn=>S.anims.push(fn);
+function frontOfCamera(){const d=new THREE.Vector3();camera.getWorldDirection(d);return camera.position.clone().add(d.multiplyScalar(0.7)).add(new THREE.Vector3(0,-0.12,0))}
+function setItem(i){const c=COMPS[i];if(c.item){c.group.remove(c.item);c.item=null}const onLoan=S.user&&S.user.loan&&S.user.loan.idx===i;if(c.count>0&&!onLoan){const it=buildItem(c);it.userData={part:'item',idx:i};it.position.set(0,-0.01,0.1);c.group.add(it);c.item=it}setLed(c.led,c.count>0&&!onLoan?'ready':'off')}
+function flyOut(i,done){
+  const c=COMPS[i],it=c.item;c.item=null;if(!it||RM){if(it)c.group.remove(it);done();return}
+  it.traverse(o=>{if(o.isMesh){o.material=o.material.clone();o.material.transparent=true}});scene.attach(it);
+  const from=it.position.clone(),to=frontOfCamera();let t=0;
+  anim(dt=>{t=Math.min(1,t+dt*1.6);const e=t*t*(3-2*t);it.position.lerpVectors(from,to,e);it.rotation.y+=dt*2;it.traverse(o=>{if(o.isMesh)o.material.opacity=1-Math.max(0,e-0.5)*2});if(t>=1){scene.remove(it);done();return true}});
+}
+function flyIn(i,done){
+  const c=COMPS[i],it=buildItem(c),start=frontOfCamera(),end=new THREE.Vector3(0,-0.01,0.1);c.group.localToWorld(end);
+  if(RM){done();return}scene.add(it);it.position.copy(start);let t=0;
+  anim(dt=>{t=Math.min(1,t+dt*1.5);const e=t*t*(3-2*t);it.position.lerpVectors(start,end,e);if(t>=1){scene.remove(it);done();return true}});
+}
+function doorOpen(i){const c=COMPS[i];c.target=-1.75;setLed(c.led,'flash','open');chime('open');glide(VIEWS.door(i))}
+function doorClose(i){const c=COMPS[i];c.target=0;setLed(c.led,c.count>0&&!(S.user.loan&&S.user.loan.idx===i)?'ready':'off');after(RM?0:700,()=>glide(VIEWS.front()))}
+
+/* ---------------- service actions ---------------- */
+function scanQR(){
+  glide(VIEWS.sign());after(RM?0:1300,()=>glide(VIEWS.front()));chime('tap');
+  S.mode='web';S.web='camera';setStatus(`The phone camera found the QR on the front of the ${S.view==='bin'?'drop bin':'box'}.`);render();
+  after(RM?200:1100,()=>{if(S.web!=='camera')return;
+    if(S.view==='bin'){S.mode='bin';S.binp.screen='home';S.web='lock';render();setStatus('Pluggd opened in the browser for the drop bin, with nothing to install.');return}
+    S.web='pick';render();setStatus('Pluggd opened in the browser for box KX-04, with nothing to install.')});
+}
+function openDoor(){
+  const i=S.sel,c=COMPS[i];S.pending={kind:'take',idx:i};doorOpen(i);S.web='open';
+  setStatus(`Door ${i+1} opened. The ${c.name} inside is lit green.`);render();
+}
+function gotIt(){
+  const i=S.pending.idx,c=COMPS[i];
+  if(S.paid)S.paid=false;else S.user.opens--;
+  c.count--;S.user.loan={idx:i,name:c.name,start:S.clock};S.pending=null;chime('ok');
+  flyOut(i,()=>{});
+  after(RM?0:650,()=>{doorClose(i);after(RM?0:500,()=>setItem(i))});
+  S.web='loan';render();setStatus(`You took the ${c.name}. Door ${i+1} closed.`);
+  toast('On loan',`${c.name} · return to any Pluggd box by ${dayTime(S.clock+2880)}.`);
+  if(S.task===0)complete('You borrowed a cable.');
+  if(S.task===2)complete('You got more opens without paying and borrowed a cable.');
+}
+function startReturn(){
+  const L=S.user.loan;S.pending={kind:'return',idx:L.idx};doorOpen(L.idx);S.web='returnopen';
+  setStatus(`Door ${L.idx+1} opened for your return.`);render();
+}
+function putBack(){
+  const L=S.user.loan,i=L.idx,c=COMPS[i];S.pending=null;S.user.loan=null;chime('ok');
+  flyIn(i,()=>{c.count++;setItem(i);after(RM?0:350,()=>doorClose(i))});
+  S.web='returned';render();setStatus(`The ${c.name} went back into door ${i+1}. The loan closed.`);
+  after(RM?0:900,()=>{if(S.web==='returned'){S.sheet='earn';render();setStatus('A sheet slid up about earning opens by giving away e-waste.')}});
+}
+function bookGiving(){
+  const n=S.app.give.length;S.user.opens+=n;S.user.given+=n;S.app.screen='done';render();chime('ok');
+  setStatus(`${n} item${n===1?'':'s'} set to leave home. ${n} open${n===1?' was':'s were'} added straight away.`);
+  toast(`+${n} opens`,S.app.route==='point'?'Hand your items in at any drop-off point within 7 days.':`Collection booked for ${S.app.day}, 6–8 pm.`);
+}
+
+/* ---------------- task flow ---------------- */
+let advT=null;
+function stopAdvance(){clearInterval(advT);advT=null}
+function complete(msg){
+  if(S.done)return;S.done=true;stopAdvance();
+  const t=$('#taskText');t.innerHTML='';const s=document.createElement('span');s.className='done';s.textContent='Task complete ✓ ';
+  const cd=document.createElement('span');cd.className='cd';t.append(s,document.createTextNode(msg+' '),cd);
+  const last=S.task>=TASKS.length-1,nb=$('#nextTask');nb.hidden=false;
+  if(last){nb.textContent='Start again';cd.textContent='All tasks done.';return}
+  let n=5;nb.textContent='Stay on this task';nb.dataset.mode='stay';
+  const tick=()=>{cd.textContent=`Next task starts in ${n} s.`;if(n<=0){stopAdvance();startTask(S.task+1);setStatus(`Task ${S.task+1} started automatically.`);return}n--};
+  tick();advT=setInterval(tick,1000);
+}
+function startTask(n){
+  clearTimers();stopAdvance();$('#nextTask').dataset.mode='next';S.task=n;fresh();
+  COMPS.forEach((c,i)=>{c.count=c.start;c.target=0;c.rot=0;c.pivot.rotation.x=0;setItem(i)});
+  [...scene.children].forEach(o=>{if(o.isGroup&&o!==unit&&o!==bin)scene.remove(o)});
+  seedBin();setView(TASKS[n].view||'box');
+  TASKS[n].setup();
+  $('#taskNum').innerHTML=TASKS.map((t,i)=>`<option value="${i}" ${i===n?'selected':''}>Task ${i+1} of ${TASKS.length}</option>`).join('');$('#taskText').textContent=TASKS[n].text;$('#nextTask').hidden=true;
+  snapCam(VIEWS.front());render();
+}
+$('#taskNum').addEventListener('change',e=>{startTask(+e.target.value);setStatus(`Task ${S.task+1} started.`)});
+document.querySelectorAll('[data-unit]').forEach(b=>b.addEventListener('click',()=>{if(S.view===b.dataset.unit)return;clearTimers();setView(b.dataset.unit);S.mode='web';S.web='lock';S.pending=null;snapCam(VIEWS.front());render();setStatus(b.dataset.unit==='bin'?'Switched to the Pluggd drop bin. The phone is back on the lock screen.':'Switched to the Pluggd borrow box. The phone is back on the lock screen.')}));
+$('#nextTask').addEventListener('click',()=>{const nb=$('#nextTask');
+  if(nb.dataset.mode==='stay'){stopAdvance();nb.dataset.mode='next';nb.textContent='Next task →';const cd=document.querySelector('#taskText .cd');if(cd)cd.textContent='';setStatus('Staying on this task.');return}
+  startTask((S.task+1)%TASKS.length);setStatus(`Task ${S.task+1} started.`)});
+$('#resetBtn').addEventListener('click',()=>{startTask(S.task);setStatus('The task was reset to its start.')});
+
+/* ---------------- phone screens ---------------- */
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const bar=dark=>`<div class="sb ${dark?'sb-light':''}"><i class="island" aria-hidden="true"></i><span>${hhmm(S.clock)}</span><span class="ico" aria-hidden="true"><svg width="17" height="11" viewBox="0 0 17 11" fill="currentColor"><rect x="0" y="7" width="3" height="4" rx="1"/><rect x="4.5" y="5" width="3" height="6" rx="1"/><rect x="9" y="2.5" width="3" height="8.5" rx="1"/><rect x="13.5" y="0" width="3" height="11" rx="1"/></svg><svg width="25" height="12" viewBox="0 0 25 12"><rect x=".5" y=".5" width="21" height="11" rx="3.5" fill="none" stroke="currentColor" opacity=".45"/><rect x="2" y="2" width="16" height="8" rx="2" fill="currentColor"/><rect x="22.5" y="4" width="1.8" height="4" rx=".9" fill="currentColor" opacity=".45"/></svg></span></div>`;
+const PIN='<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M12 21s-7-6.2-7-11.5A7 7 0 0 1 19 9.5C19 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/></svg>';
+const appbar=(noLoc)=>`<div class="appbar"><span class="wm">plug<span>gd</span></span>${noLoc?'':`<span class="loc">${PIN}King's Cross</span>`}</div>`;
+const opensPill=()=>`<span class="opens"><i>${S.user.opens}</i>${S.user.opens===3?'free opens':S.user.opens===1?'open left':'opens left'}</span>`;
+const TINT=['#eef6d9','#e8eef7','#f3ede4','#efeee8'];
+function cableSVG(col,a,b){
+  const dark=col==='#2b2c2a',edge=dark?'#141414':'#c9c8c1',tip=t=>({c:[7,7],l:[5,8],a:[11,7],m:[6,6]}[t]||[7,7]);
+  const head=(x,t)=>{const [w,h]=tip(t);return `<rect x="${x-7}" y="84" width="14" height="20" rx="4" fill="${col}" stroke="${edge}" stroke-width="1.5"/><rect x="${x-w/2}" y="104" width="${w}" height="${h}" rx="1.5" fill="#a9aba6"/>`};
+  return `<svg viewBox="0 0 120 120" aria-hidden="true"><g fill="none" stroke-linecap="round"><circle cx="60" cy="46" r="31" stroke="${edge}" stroke-width="10"/><circle cx="60" cy="46" r="31" stroke="${col}" stroke-width="7"/><circle cx="60" cy="46" r="22" stroke="${edge}" stroke-width="10"/><circle cx="60" cy="46" r="22" stroke="${col}" stroke-width="7"/><path d="M47 72v12M73 72v12" stroke="${edge}" stroke-width="7"/><path d="M47 72v12M73 72v12" stroke="${col}" stroke-width="4"/></g>${head(47,a)}${head(73,b)}<rect x="84" y="20" width="12" height="7" rx="2" fill="#c6f432"/></svg>`;
+}
+const plugSVG=(col='#f4f4f1')=>`<svg viewBox="0 0 120 120" aria-hidden="true"><rect x="57" y="8" width="6" height="20" rx="1.5" fill="#a9aba6"/><rect x="36" y="14" width="7" height="16" rx="1.5" fill="#a9aba6"/><rect x="77" y="14" width="7" height="16" rx="1.5" fill="#a9aba6"/><rect x="26" y="26" width="68" height="74" rx="16" fill="${col}" stroke="#c9c8c1" stroke-width="2"/><rect x="48" y="66" width="24" height="8" rx="4" fill="#2b2b2b"/><rect x="72" y="34" width="12" height="7" rx="2" fill="#c6f432"/></svg>`;
+const itemSVG=c=>c.type==='cable'?cableSVG(c.col,c.a,c.b):plugSVG(c.col);
+const ICON={
+  check:'<svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#111" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>',
+  info:'<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#4d5a20" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 7.5v.5"/></svg>',
+  back:'<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg>',
+  drawer:'<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#151515" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="9" width="18" height="11" rx="2"/><path d="M9 14h6M7 9V6a2 2 0 0 1 2-2h6a2 2 0 0 1 2 2v3"/></svg>',
+  coin:'<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#151515" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M14.5 9.5c-.5-1-1.5-1.5-2.5-1.5-1.7 0-2.5 1-2.5 2 0 2.5 5 1.5 5 4 0 1-1 2-2.5 2-1.2 0-2.2-.6-2.6-1.6M12 6.5V8M12 16v1.5"/></svg>',
+  pin:'<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#151515" stroke-width="2"><path d="M12 21s-7-6.2-7-11.5A7 7 0 0 1 19 9.5C19 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/></svg>',
+  home:'<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#151515" stroke-width="2" stroke-linejoin="round"><path d="M4 11l8-7 8 7v9H4z"/><path d="M10 20v-5h4v5"/></svg>',
+  cam:'<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg>',
+  torch:'<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M8 3h8v4l-2 3v11h-4V10L8 7z"/></svg>',
+  door:'<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#151515" stroke-width="2" stroke-linejoin="round"><rect x="4" y="4" width="16" height="16" rx="3"/><path d="M4 9h16"/></svg>'
+};
+const qrMini=()=>{let seed=7,c='';const rnd=()=>(seed=(seed*9301+49297)%233280)/233280;for(let y=0;y<21;y++)for(let x=0;x<21;x++){const f=(x<8&&y<8)||(x>12&&y<8)||(x<8&&y>12);if(!f&&rnd()>0.5)c+=`<rect x="${x}" y="${y}" width="1" height="1"/>`}
+  const fp=(x,y)=>`<rect x="${x}" y="${y}" width="7" height="7"/><rect x="${x+1}" y="${y+1}" width="5" height="5" fill="#fff"/><rect x="${x+2}" y="${y+2}" width="3" height="3"/>`;
+  return `<svg viewBox="-2 -2 25 25" width="70%" aria-hidden="true"><rect x="-2" y="-2" width="25" height="25" rx="2" fill="#fff"/><g fill="#111">${c}${fp(0,0)}${fp(14,0)}${fp(0,14)}</g></svg>`};
+const EARN_ART=`<svg viewBox="0 0 300 130" width="100%" aria-hidden="true">
+  <rect x="0" y="0" width="300" height="130" rx="18" fill="#eef6d9"/>
+  <g transform="translate(22,40)"><rect x="0" y="22" width="96" height="56" rx="8" fill="#fff" stroke="#151515" stroke-width="2.5"/><rect x="36" y="44" width="24" height="5" rx="2.5" fill="#151515"/>
+    <circle cx="28" cy="14" r="14" fill="none" stroke="#9a9a94" stroke-width="5"/><circle cx="58" cy="10" r="11" fill="none" stroke="#2b2c2a" stroke-width="5"/>
+    <rect x="72" y="0" width="18" height="22" rx="4" fill="#fff" stroke="#9a9a94" stroke-width="2"/><rect x="10" y="-4" width="10" height="16" rx="2" fill="#2f6fd6"/></g>
+  <path d="M132 66 h34" stroke="#151515" stroke-width="3" stroke-linecap="round" stroke-dasharray="2 8"/><path d="M162 58 l10 8 -10 8" fill="none" stroke="#151515" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+  <g transform="translate(188,22)"><rect x="0" y="0" width="86" height="96" rx="12" fill="#fff" stroke="#151515" stroke-width="2.5"/><rect x="8" y="8" width="70" height="16" rx="5" fill="#1d1e1c"/><text x="14" y="20" font-family="Space Grotesk, Inter, sans-serif" font-weight="700" font-size="11" fill="#c6f432">pluggd</text>
+    <rect x="8" y="30" width="33" height="27" rx="5" fill="#3a3b39"/><rect x="45" y="30" width="33" height="27" rx="5" fill="#3a3b39"/><rect x="8" y="61" width="33" height="27" rx="5" fill="#3a3b39"/><rect x="45" y="61" width="33" height="27" rx="5" fill="#3a3b39"/>
+    <circle cx="24" cy="44" r="7" fill="none" stroke="#f1f1ee" stroke-width="3"/><circle cx="61" cy="75" r="7" fill="none" stroke="#f1f1ee" stroke-width="3"/></g>
+  <g transform="translate(250,10)"><circle r="17" cx="17" cy="17" fill="#c6f432" stroke="#151515" stroke-width="2"/><text x="17" y="22" text-anchor="middle" font-family="Space Grotesk, Inter, sans-serif" font-weight="700" font-size="14" fill="#151515">+1</text></g>
+</svg>`;
+const HOW=[
+  ['Borrow','Start with 3 free opens. One open = one cable or plug.'],
+  ['Return to any box','Within 48 hours, wherever is closest.'],
+  ['Give your spares','Cables and plugs from your drawer are cleaned, safety-checked and go into boxes like this one. Each earns +1 open.']
+];
+const howItWorks=(title='How Pluggd works')=>`<div class="sheetcard how"><b style="font:700 15px/1.2 'Space Grotesk',Inter,sans-serif">${title}</b><ol>${HOW.map(([t,d],i)=>`<li><i>${i+1}</i><div><b>${t}</b><span>${d}</span></div></li>`).join('')}</ol></div>`;
+function webScreen(){
+  const c=S.sel!=null?COMPS[S.sel]:null,L=S.user.loan;
+  switch(S.web){
+  case'lock':return bar(true)+`<div class="lock"><div class="lk-date">Monday 23 November</div><div class="lk-time">${hhmm(S.clock)}</div>
+    <div class="lk-hint" aria-hidden="true">Open the camera to scan<br>the QR on the box<span></span></div>
+    <div class="lk-foot"><button class="lk-btn" aria-label="Torch">${ICON.torch}</button><button class="lk-btn cam-btn" data-act="scan" aria-label="Camera: open it to scan the QR on the box">${ICON.cam}</button></div></div>`;
+  case'camera':return bar(true)+`<div class="cam"><div class="vf">${qrMini()}</div><div class="camtag">${ICON.check.replace('#111','#c6f432').replace('width="28" height="28"','width="16" height="16"')} Pluggd · opening KX-04</div></div>`;
+  case'pick':return bar()+appbar()+`<div class="body"><div class="row"><h2>What do you need?</h2></div><div class="row">${opensPill()}<button class="back" data-act="how" style="box-shadow:none;background:none;padding:0;text-decoration:underline;font-size:12.5px">How Pluggd works</button></div>
+    <div class="grid2">${COMPS.map((c,i)=>`<button class="pc" data-act="pick" data-arg="${i}"><div class="thumb" style="background:${TINT[i]}">${itemSVG(c)}</div><b>${esc(c.name)}</b><small style="font-size:11px;color:#6b6b65;line-height:1.3">${esc(c.sub)}</small><span style="margin-top:3px"><i class="dot"></i>${c.count} available</span></button>`).join('')}</div>
+    <p class="fine">Tap an item to borrow it. One open = one item.</p></div>${S.howOpen?`<div class="dim" data-act="howclose"></div><div class="sheet"><div class="grab"></div>${howItWorks()}<button class="btn-p" data-act="howclose">Got it</button></div>`:''}`;
+  case'confirm':return bar()+appbar()+`<div class="body"><button class="back" data-act="back">${ICON.back}Back</button>
+    <div class="hero" style="background:${TINT[S.sel]}">${itemSVG(c)}</div>
+    <div><h2>${esc(c.name)}</h2><p class="mut" style="margin-top:4px">${esc(c.sub)}</p></div>
+    <div class="sheetcard" style="padding:4px 14px"><p class="kv"><span>Cost</span><b>${S.paid?'50p':S.user.opens===3?'1 of 3 free opens':'1 open'}</b></p><p class="kv"><span>Door</span><b>${S.sel+1}</b></p></div>
+    <button class="btn-p hold push" data-hold="confirm">Hold to open door ${S.sel+1}</button></div>`;
+  case'out':return bar()+appbar()+`<div class="body"><h2>You're out of free opens</h2><p class="mut">Get more by clearing out your drawer, or pay a little.</p>
+    <button class="opt" data-act="toapp"><span class="oi">${ICON.drawer}</span><span><b>Clear out your drawer</b><span>+1 open for every cable or plug you give</span></span></button>
+    <button class="opt" data-act="pay"><span class="oi">${ICON.coin}</span><span><b>Pay 50p for one open</b><span>One-off. No subscription.</span></span></button></div>`;
+  case'open':return bar()+appbar()+`<div class="body"><div class="okc">${ICON.check}</div><div><h2>Door ${S.sel+1} is open</h2><p class="mut" style="margin-top:4px">Take your ${esc(c.name)} from the box. The door closes by itself.</p></div>
+    <div class="notice">${ICON.info}<div><b>Return it to any Pluggd box within 48 hours.</b><p>Not returned in time? You won't be able to use Pluggd again.</p></div></div>
+    <button class="btn-p push" data-act="gotit">Got it</button></div>`;
+  case'loan':{const c=COMPS[L.idx],due=L.start+2880,rem=due-S.clock,pct=Math.min(100,Math.max(0,(S.clock-L.start)/2880*100));
+    return bar()+appbar(true)+`<div class="body"><h2>You're all set</h2>
+    <div class="sheetcard" style="display:flex;gap:12px;align-items:center;padding:8px"><div class="thumb" style="background:${TINT[L.idx]};width:56px;aspect-ratio:1;margin:0;flex:none">${itemSVG(c)}</div><div><b style="font-size:15px;display:block">${esc(c.name)}</b><span class="mut" style="font-size:12px">${esc(c.sub.split(' · ')[0])}</span></div></div>
+    <div class="dark" style="padding:14px"><div class="num" style="font-size:30px">${left(rem)}</div><div style="height:6px;background:#2c2d2a;border-radius:3px;margin:10px 0 8px;overflow:hidden"><span style="display:block;height:100%;width:${pct}%;background:#c6f432"></span></div>
+      <div style="font-size:13px;color:#cfcfc8">Return to any Pluggd box by ${fullDue(due)}</div><div style="font-size:12px;color:#8f8f88;margin-top:4px">We'll remind you 2 hours before.</div></div>
+    <div><div class="eyebrow" style="margin:2px 2px 6px">Return to any box near you</div>
+      <div class="sheetcard loanlist" style="padding:0 14px"><p class="kv"><span style="color:#151515">King's Cross station</span><b>2 min</b></p><p class="kv"><span style="color:#151515">UCL Main Library</span><b>9 min</b></p><p class="kv"><span style="color:#151515">Euston Square</span><b>11 min</b></p></div></div>
+    <div class="row" style="font-size:12.5px"><button class="back" data-act="swap" style="box-shadow:none;padding:0;background:none;text-decoration:underline">Cable not working? Swap it</button><span class="mut" style="font-size:12.5px">${S.user.opens} ${S.user.opens===3?'free ':''}open${S.user.opens===1?'':'s'} left</span></div>
+    <p class="fine">Not back in 48 hours? This card loses access to Pluggd.</p>
+    </div><div class="foot"><button class="btn-p" data-act="return">Return at a box</button></div>`}
+  case'returnopen':return bar()+appbar()+`<div class="body"><div class="okc">${ICON.check}</div><div><h2>Door ${L.idx+1} is open</h2><p class="mut" style="margin-top:4px">Put the cable inside, then tap below.</p></div>
+    <div class="hero" style="background:${TINT[L.idx]}">${itemSVG(COMPS[L.idx])}</div><button class="btn-p push" data-act="putback">Done, it's in</button></div>`;
+  case'returned':return bar()+appbar()+`<div class="body"><div class="okc">${ICON.check}</div><div><h2>Returned. Thanks!</h2><p class="mut" style="margin-top:4px">You have ${S.user.opens} open${S.user.opens===1?'':'s'} left.</p></div>
+    <div class="dark" style="padding:14px"><p style="font-size:13.5px;line-height:1.45">This cable was given by someone in Camden. <b style="color:#c6f432">You were its 13th borrower.</b></p></div>
+    </div><div class="foot"><button class="btn-p" data-act="topick">Done</button></div>
+    ${S.sheet==='earn'?`<div class="dim" data-act="later"></div><div class="sheet" role="dialog" aria-label="Keep using Pluggd for free"><div class="grab"></div>
+      <div class="ill">${EARN_ART}</div>
+      <div><h2 style="font:700 22px/1.15 'Space Grotesk',Inter,sans-serif;margin:0">Keep using Pluggd for free</h2>
+      <p class="mut" style="margin-top:6px">Give the spare cables, plugs and old batteries in your drawer. Each item earns <b style="color:#151515">+1 open</b>. Working cables are cleaned, safety-checked and go into boxes like this one.</p></div>
+      <button class="btn-p" data-act="earn">Clear out my drawer</button><button class="btn-s" data-act="later" style="min-height:44px;box-shadow:none;background:none">Maybe later</button></div>`:''}`;
+  }
+  return '';
+}
+function appScreen(){
+  const a=S.app;
+  switch(a.screen){
+  case'home':return bar()+appbar()+`<div class="body"><h2>Your drawer</h2>
+    <div class="dark"><div class="eyebrow">Opens to use at any box</div><div class="num">${S.user.opens}</div></div>
+    <div class="sheetcard"><b style="font-size:14px">Give what you don't use</b><p class="mut" style="margin-top:4px">+1 open for every cable or plug. Working ones are cleaned, safety-checked and go back into boxes.</p></div>
+    <button class="btn-p push" data-act="appscan">${ICON.cam}Scan my drawer</button></div>`;
+  case'scan':return bar()+appbar()+`<div class="body"><div class="eyebrow">Step 1 of 3</div><h2>Scan your drawer</h2>
+    <div class="scan"><div class="drawer"></div>
+      <div class="box" style="left:12%;top:20%;width:34%;height:30%"><i>Cable ×3</i>${cableSVG('#f1f1ee','c','c')}</div>
+      <div class="box" style="left:56%;top:22%;width:30%;height:32%;animation-delay:.25s"><i>Wall plug</i>${plugSVG()}</div>
+      <div class="box" style="left:20%;top:58%;width:30%;height:28%;animation-delay:.5s"><i>Cable</i>${cableSVG('#8a7f72','a','m')}</div>
+      <div class="box" style="left:58%;top:60%;width:28%;height:26%;animation-delay:.75s"><i>Cable</i>${cableSVG('#fafaf8','c','l')}</div></div>
+    <div><b>5 items found</b><p class="mut">4 cables · 1 wall plug</p></div><button class="btn-p push" data-act="review">Go through them</button></div>`;
+  case'decide':{const d=DECK[a.idx];return bar()+appbar()+`<div class="body"><div class="row"><span class="eyebrow">Step 2 of 3</span><span class="eyebrow">${a.idx+1} of ${DECK.length}</span></div><div class="prog"><span style="width:${a.idx/DECK.length*100}%"></span></div>
+    <div class="deck"><div class="swipe" id="swipe"><div class="thumb" style="background:${TINT[a.idx%4]}">${d.svg}</div><span class="tag">+1 open if you give it</span><h3>${esc(d.name)}</h3><p class="mut">${esc(d.note)}</p></div></div>
+    <div class="acts push"><button class="btn-s" data-act="keep">Keep</button><button class="btn-l" data-act="give">Give</button></div><p class="fine" style="text-align:center">Or swipe: left to give, right to keep.</p></div>`}
+  case'how':{const n=a.give.length;return bar()+appbar()+`<div class="body"><div class="eyebrow">Step 3 of 3</div><h2>Giving ${n} item${n===1?'':'s'}</h2><p class="mut">You get +${n} open${n===1?'':'s'} straight away.</p>
+    ${n?`<button class="opt ${a.route==='point'?'sel':''}" data-act="route" data-arg="point" aria-pressed="${a.route==='point'}"><span class="oi">${ICON.pin}</span><span><b>Drop at a drop-off point</b><span>Nearest: UCL Main Library, 6 min walk</span></span></button>
+    <button class="opt ${a.route==='home'?'sel':''}" data-act="route" data-arg="home" aria-pressed="${a.route==='home'}"><span class="oi">${ICON.home}</span><span><b>Collect from my home</b><span>Free from 3 items</span></span></button>
+    ${a.route==='home'?`<div class="chips">${['Thu 26','Fri 27','Sat 28'].map(k=>`<button class="chip ${a.day===k?'on':''}" data-act="day" data-arg="${k}" aria-pressed="${a.day===k}">${k} · 6–8 pm</button>`).join('')}</div>`:''}
+    <button class="btn-p push" data-act="book">Confirm</button>`:`<p class="mut">You kept everything. That's fine: we'll ask again in 3 months.</p><button class="btn-p push" data-act="apphome">Back</button>`}</div>`}
+  case'done':return bar()+appbar()+`<div class="body"><div class="okc">${ICON.check}</div><div><h2>+${a.give.length} opens added</h2><p class="mut" style="margin-top:4px">${a.route==='point'?'Hand your items in at UCL Main Library within 7 days.':`We'll collect on ${a.day}, 6–8 pm.`}</p></div>
+    <div class="dark"><div class="eyebrow">Opens to use at any box</div><div class="num">${S.user.opens}</div></div>
+    <button class="btn-p push" data-act="tobox">Back to the box</button></div>`;
+  }
+  return '';
+}
+const DROP_ITEMS=[
+ {id:'vape',name:'Disposable vape',kind:'vape',sec:2,guess:'a disposable vape',safety:true},
+ {id:'cable',name:'Micro-USB cable',kind:'cable',sec:0,guess:'a micro-USB cable'},
+ {id:'plug',name:'UK wall plug, 5 W',kind:'plug',sec:1,guess:'a UK wall plug'},
+ {id:'aa',name:'AA batteries',kind:'battery',sec:2,guess:'AA batteries',safety:true}
+];
+const vapeSVG=()=>`<svg viewBox="0 0 120 120" aria-hidden="true"><rect x="47" y="10" width="26" height="18" rx="6" fill="#2b2b2b"/><rect x="40" y="24" width="40" height="86" rx="12" fill="#7d4fd1"/><rect x="48" y="96" width="24" height="6" rx="3" fill="#a9aba6"/><rect x="48" y="40" width="10" height="34" rx="5" fill="#fff" opacity=".25"/></svg>`;
+const battSVG=()=>`<svg viewBox="0 0 120 120" aria-hidden="true">${[30,52,74].map((x,i)=>`<g transform="rotate(${(i-1)*8} 60 60)"><rect x="${x}" y="22" width="18" height="78" rx="4" fill="#2f6fd6"/><rect x="${x}" y="22" width="18" height="16" rx="4" fill="#d8a43a"/><rect x="${x+6}" y="16" width="6" height="7" rx="2" fill="#a9aba6"/></g>`).join('')}</svg>`;
+const dropSVG=it=>it.kind==='vape'?vapeSVG():it.kind==='battery'?battSVG():it.kind==='plug'?plugSVG():cableSVG('#8a7f72','a','m');
+const SECT_TINT=['#eef6d9','#e8eef7','#fde9dc'];
+function binScreen(){
+  const b=S.binp,it=b.sel?DROP_ITEMS.find(d=>d.id===b.sel):null;
+  const bbar=()=>`<div class="appbar"><span class="wm">plug<span>gd</span></span><span class="loc">${PIN}Drop bin · KX-04</span></div>`;
+  switch(b.screen){
+  case'home':return bar()+bbar()+`<div class="body"><h2>Drop off e-waste</h2><div>${opensPill()}</div>
+    <div class="sheetcard" style="padding:4px 14px">${SECT.map((s,i)=>`<div class="kv" style="align-items:center"><span style="display:flex;gap:10px;align-items:center;color:#151515"><i style="width:24px;height:24px;border-radius:50%;background:${s.col};display:grid;place-items:center;font:700 12px 'Space Grotesk',Inter;font-style:normal">${i+1}</i>${esc(s.name)}</span><b style="font-weight:500;color:#6b6b65;font-size:12px">${esc(s.sub)}</b></div>`).join('')}</div>
+    <p class="mut">Take a photo of your item. We'll work out what it is and open the right slot. +1 open for each item.</p>
+    <button class="btn-p push" data-act="snapstart">${ICON.cam}Take a photo of your item</button></div>`;
+  case'snap':{const left=DROP_ITEMS.filter(d=>!b.dropped.includes(d.id));return bar(true)+`<div class="cam" style="justify-content:flex-start;padding-top:64px;gap:12px">
+    <div class="vf" style="width:70%;background:${it?'#2a2b27':'transparent'}">${it?`<div style="width:70%">${dropSVG(it)}</div>`:'<p style="color:#bbb;font-size:13px;text-align:center;padding:0 16px">Hold your item up to the camera</p>'}</div>
+    <div style="width:100%;padding:0 16px"><p style="font-size:11px;color:#9a9a94;margin:0 0 6px">In your bag (prototype: tap what you're holding)</p>
+    <div style="display:grid;grid-template-columns:repeat(${Math.max(1,left.length)},1fr);gap:8px">${left.map(d=>`<button data-act="binhold" data-arg="${d.id}" aria-pressed="${b.sel===d.id}" style="border:0;border-radius:12px;background:${b.sel===d.id?'#c6f432':'rgba(255,255,255,.12)'};padding:6px;cursor:pointer;color:${b.sel===d.id?'#111':'#fff'};font-size:10.5px;min-height:44px"><div style="height:38px">${dropSVG(d).replace('<svg','<svg height="38"')}</div>${esc(d.name.split(',')[0])}</button>`).join('')}</div></div>
+    <button data-act="shutter" aria-label="Take photo" ${it?'':'disabled'} style="margin-top:auto;margin-bottom:22px;width:68px;height:68px;border-radius:50%;border:4px solid #fff;background:${it?'#fff':'transparent'};box-shadow:inset 0 0 0 3px #0d0e0c;cursor:pointer;opacity:${it?1:.5}"></button>
+    <button data-act="binhome" style="position:absolute;left:18px;bottom:40px;background:none;border:0;color:#fff;font-size:14px;cursor:pointer;min-height:44px">Cancel</button></div>`}
+  case'ident':{const s=SECT[it.sec];return bar()+bbar()+`<div class="body"><div class="eyebrow">We think it's ${esc(it.guess)}</div>
+    <div class="hero" style="background:${SECT_TINT[it.sec]};height:130px">${dropSVG(it)}</div>
+    <div><h2>Slot ${it.sec+1} is open</h2><p class="mut" style="margin-top:4px">${esc(s.name)} · ${esc(s.sub.toLowerCase())}. Drop it in and the slot closes by itself.</p></div>
+    ${it.safety?`<div class="notice" style="background:#fdeee3">${ICON.info.replace('#4d5a20','#9a4a12')}<div><b>Good call bringing it here.</b><p style="color:#7a3d12">Batteries and vapes cause fires in normal bins and bin lorries.</p></div></div>`:''}
+    <button class="btn-p push" data-act="dropped">Done, it's in</button></div>`}
+  case'dropped':{const left=DROP_ITEMS.filter(d=>!b.dropped.includes(d.id)).length;return bar()+bbar()+`<div class="body"><div class="okc">${ICON.check}</div><div><h2>+1 open</h2><p class="mut" style="margin-top:4px">You have ${S.user.opens} open${S.user.opens===1?'':'s'} to use at any Pluggd box.</p></div>
+    <div class="dark"><div class="eyebrow">Dropped today</div><div class="num">${b.dropped.length}</div></div>
+    ${left?'<button class="btn-l push" data-act="snapstart">Drop another</button><button class="btn-s" data-act="binhome">Done</button>':'<button class="btn-p push" data-act="binhome">Done</button>'}</div>`}
+  }
+  return '';
+}
+
+function binDropped(){const it=DROP_ITEMS.find(d=>d.id===S.binp.sel);S.binp.screen='dropped';S.binp.dropped.push(it.id);S.user.opens++;
+      binDrop(it.sec,it.kind,()=>{});render();setStatus(`The ${it.name} dropped into slot ${it.sec+1}. 1 open was added.`);toast('+1 open',`${it.name} dropped off. Thanks for keeping it out of the bin.`);
+      if(S.task===3&&S.binp.dropped.includes('vape')&&S.binp.dropped.includes('cable'))complete('You dropped off the vape and the cable.')}
+function render(){
+  DECK.forEach(d=>{if(!d.svg)d.svg=d.k?cableSVG(...d.k):plugSVG()});
+  screenEl.innerHTML=S.mode==='web'?webScreen():S.mode==='bin'?binScreen():appScreen();
+  screenEl.querySelectorAll('[data-hold]').forEach(bindHold);
+  const sw=screenEl.querySelector('#swipe');if(sw)bindSwipe(sw);
+}
+function bindHold(btn){
+  let t0=0,raf=0;const label=btn.textContent;
+  const reset=()=>{cancelAnimationFrame(raf);t0=0;btn.style.setProperty('--p',0);btn.classList.remove('holding')};
+  const tick=()=>{btn.classList.add('holding');const p=Math.min(1,(performance.now()-t0)/1000);btn.style.setProperty('--p',p);if(p>=1){reset();chime('ok');openDoor();return}raf=requestAnimationFrame(tick)};
+  const start=e=>{if(t0)return;e.preventDefault();t0=performance.now();raf=requestAnimationFrame(tick)};
+  btn.addEventListener('pointerdown',start);['pointerup','pointerleave','pointercancel'].forEach(ev=>btn.addEventListener(ev,()=>{if(t0&&performance.now()-t0<1000)setStatus('Released early, so the door stayed shut.');reset()}));
+  btn.addEventListener('keydown',e=>{if((e.key===' '||e.key==='Enter')&&!e.repeat)start(e)});btn.addEventListener('keyup',reset);
+  btn.addEventListener('click',e=>e.preventDefault());btn.setAttribute('aria-label',label+' (press and hold for one second)');
+}
+function bindSwipe(el){
+  let sx=null,dx=0;
+  el.addEventListener('pointerdown',e=>{sx=e.clientX;dx=0;el.setPointerCapture(e.pointerId)});
+  el.addEventListener('pointermove',e=>{if(sx==null)return;dx=e.clientX-sx;el.style.transform=`translateX(${dx}px) rotate(${dx/18-1.5}deg)`});
+  const end=()=>{if(sx==null)return;sx=null;if(Math.abs(dx)>70)decide(dx<0?'give':'keep');else el.style.transform=''};
+  el.addEventListener('pointerup',end);el.addEventListener('pointercancel',end);
+}
+function decide(k){
+  const a=S.app,d=DECK[a.idx];if(k==='give')a.give.push(d);
+  setStatus(`${d.name}: ${k==='give'?'set to give':'kept'}.`);
+  a.idx++;if(a.idx>=DECK.length)a.screen='how';render();
+}
+screenEl.addEventListener('click',e=>{
+  const b=e.target.closest('[data-act]');if(!b)return;const act=b.dataset.act,arg=b.dataset.arg,a=S.app;
+  switch(act){
+    case'scan':scanQR();return;
+    case'pick':S.sel=+arg;if(S.user.opens<1&&!S.paid){S.web='out';setStatus('No opens left, so Pluggd offered ways to get more.')}else{S.web='confirm';setLed(COMPS[S.sel].led,'attn','ready');glide(VIEWS.door(S.sel));setStatus(`${COMPS[S.sel].name} chosen. Door ${S.sel+1} blinked on the box.`)}break;
+    case'back':S.web='pick';glide(VIEWS.front());break;
+    case'pay':S.paid=true;S.web='confirm';setLed(COMPS[S.sel].led,'attn','ready');glide(VIEWS.door(S.sel));setStatus('50p chosen for one open.');break;
+    case'gotit':gotIt();return;
+    case'return':startReturn();return;
+    case'putback':putBack();return;
+    case'topick':S.web='pick';if(S.task===1)complete('You gave the cable back.');break;
+    case'toapp':S.mode='app';a.screen='home';setStatus('The Pluggd app opened.');break;
+    case'appscan':a.screen='scan';setStatus('The camera found 5 items in the drawer.');break;
+    case'review':a.screen='decide';a.idx=0;a.give=[];break;
+    case'give':case'keep':decide(act);return;
+    case'route':a.route=arg;break;
+    case'day':a.day=arg;break;
+    case'book':bookGiving();return;
+    case'apphome':a.screen='home';break;
+    case'snapstart':S.binp.screen='snap';S.binp.sel=null;setStatus('The camera opened to photograph an item.');break;
+    case'binhold':S.binp.sel=arg;setStatus(`Holding up the ${DROP_ITEMS.find(d=>d.id===arg).name} to the camera.`);break;
+    case'shutter':{const it=DROP_ITEMS.find(d=>d.id===S.binp.sel);if(!it)return;chime('tap');S.binp.screen='ident';binOpen(it.sec);setStatus(`Photo taken. Pluggd identified ${it.guess} and opened slot ${it.sec+1}, ${SECT[it.sec].name}.`);break}
+    case'dropped':binDropped();return;
+    case'binhome':S.binp.screen='home';S.binp.sel=null;break;
+    case'earn':S.sheet=null;if(S.task===1)complete('You gave the cable back.');S.mode='app';S.app.screen='home';setStatus('Chose to clear out the drawer. The Pluggd app opened.');break;
+    case'later':S.sheet=null;if(S.task===1)complete('You gave the cable back.');setStatus('Chose "Maybe later". The sheet closed.');break;
+    case'how':S.howOpen=true;setStatus('A sheet explaining how Pluggd works slid up.');break;
+    case'howclose':S.howOpen=false;break;
+    case'spare':S.spare=arg;setStatus(`Answered "${arg}" to having spare cables at home.`);break;
+    case'remind':S.reminded=true;setStatus('A reminder was set for tonight at 7 pm.');toast('Reminder set','We’ll nudge you tonight at 7 pm.');after(RM?600:4800,()=>toast('Pluggd','You’ve got spare cables at home. Clear them out in 2 minutes and earn opens.','Tonight 19:00'));break;
+    case'swap':setStatus('Swapping a faulty cable is not part of this prototype. In the real service, you would put it back and take another without using an open.');toast('Swap a cable','Put it back in any box and take another. It won’t use an open.');return;
+    case'tobox':S.mode='web';S.web='pick';setStatus(`Back at box KX-04 with ${S.user.opens} opens.`);break;
+  }
+  render();
+});
+
+/* ---------------- loop ---------------- */
+function resize(){const r=stageEl.getBoundingClientRect();renderer.setSize(r.width,r.height,false);camera.aspect=r.width/Math.max(1,r.height);camera.updateProjectionMatrix()}
+new ResizeObserver(resize).observe(stageEl);
+let prev=performance.now(),time=0;
+function loop(now){
+  const dt=Math.min(0.05,(now-prev)/1000);prev=now;time+=dt;
+  COMPS.forEach(c=>{c.rot=RM?c.target:c.rot+(c.target-c.rot)*Math.min(1,dt*7);c.pivot.rotation.x=c.rot});
+  SECT.forEach(x=>{x.rot=RM?x.target:x.rot+(x.target-x.rot)*Math.min(1,dt*7);x.pivot.rotation.x=x.rot});
+  S.anims=S.anims.filter(f=>!f(dt));
+  updLeds(dt,time);updCam(dt);placeCamera();renderer.render(scene,camera);requestAnimationFrame(loop);
+}
+applyStageColour();resize();startTask(0);
+if(document.fonts&&document.fonts.ready)document.fonts.ready.then(()=>labels.forEach(l=>l.redraw()));
+requestAnimationFrame(loop);
+})();
+</script>
+</body>
+</html>

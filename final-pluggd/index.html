@@ -1,0 +1,408 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Pluggd final render</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE: a product shot, calm and confident.
+   IDEA: a studio turntable photo of the finished Pluggd machine.
+   PICTURE: the 3D machine fills the page; a short control row below.
+   COLOUR and TYPE: graphite unit, lime accents, soft studio ground; Space Grotesk + Inter.
+   LAYOUT: title row, large stage, control row, footer line. */
+:root{--bg:#eeede8;--ink:#151515;--muted:#5d5d57;--line:#d6d4cd;--card:#fff;--stage1:#f6f5f1;--stage2:#d9d7d0;--focus:#1f5eff;--accent:#c6f432}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#0f100f;--ink:#ecebe6;--muted:#a3a39c;--line:#2e2f2c;--card:#1a1b19;--stage1:#2a2c29;--stage2:#121311;--focus:#8fb0ff}}
+:root[data-theme=dark]{--bg:#0f100f;--ink:#ecebe6;--muted:#a3a39c;--line:#2e2f2c;--card:#1a1b19;--stage1:#2a2c29;--stage2:#121311;--focus:#8fb0ff}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:15px/1.5 Inter,system-ui,sans-serif;overflow-x:clip;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+button{font:inherit;color:inherit}
+:focus-visible{outline:3px solid var(--focus);outline-offset:2px}
+.wrap{max-width:1280px;margin:0 auto;padding:0 max(2.5vw,14px)}
+header{display:flex;align-items:baseline;gap:12px;flex-wrap:wrap;padding:18px 0 12px}
+h1{font:700 30px/1.05 "Space Grotesk",Inter,sans-serif;margin:0;letter-spacing:-.02em}
+h1 i{font-style:normal;background:var(--accent);color:#111;padding:0 6px;border-radius:6px}
+header p{margin:0;color:var(--muted)}
+.stage{position:relative;height:clamp(420px,76vh,820px);border-radius:20px;overflow:hidden;background:radial-gradient(120% 90% at 50% 20%,var(--stage1),var(--stage2));touch-action:none}
+.stage canvas{position:absolute;inset:0;width:100%;height:100%;display:block;outline:none;cursor:grab}
+.stage canvas:active{cursor:grabbing}
+.stage canvas:focus-visible{box-shadow:inset 0 0 0 3px var(--focus)}
+.hint{position:absolute;left:14px;bottom:12px;font-size:12.5px;color:var(--muted);pointer-events:none}
+.controls{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:12px 0 4px}
+.btn{min-height:44px;padding:0 16px;border-radius:12px;border:1px solid var(--line);background:var(--card);cursor:pointer;font-weight:500}
+.btn.primary{background:#151515;color:#fff;border-color:#151515}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]) .btn.primary{background:var(--accent);color:#111;border-color:var(--accent)}}
+:root[data-theme=dark] .btn.primary{background:var(--accent);color:#111;border-color:var(--accent)}
+.btn[aria-pressed=true]{outline:2px solid var(--ink);outline-offset:-2px}
+.btn:disabled{opacity:.45;cursor:not-allowed}
+.sp{flex:1}
+.status{min-height:40px;display:flex;align-items:center;font-size:14px;color:var(--muted)}
+footer{font-size:12.5px;color:var(--muted);border-top:1px solid var(--line);padding:12px 0 24px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header><h1>plug<i>gd</i></h1><p>Final concept render · borrow, return and give spares at one opening</p></header>
+  <section class="stage" id="stage" aria-label="3D render of the Pluggd machine">
+    <canvas id="c" tabindex="0" aria-label="Pluggd machine. Drag or use arrow keys to turn it, scroll or pinch to zoom."></canvas>
+    <div class="hint">Drag to turn · scroll or pinch to zoom</div>
+  </section>
+  <div class="controls">
+    <button class="btn primary" id="bBorrow">Play: borrow</button>
+    <button class="btn" id="bReturn">Play: return</button>
+    <button class="btn" id="bGive">Play: give a spare</button>
+    <span class="sp"></span>
+    <button class="btn" id="bSpin" aria-pressed="false">Turntable</button>
+    <button class="btn" id="bFront">Front</button>
+    <button class="btn" id="bClose">Close-up</button>
+    <button class="btn" id="bReset">Reset</button>
+  </div>
+  <div class="status" id="status" aria-live="polite">The machine is idle. Its screen shows the QR code to connect.</div>
+  <footer>Concept render. Dimensions, stock and screen content are illustrative; the QR pattern is decorative.</footer>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+(function(){
+'use strict';
+const $=s=>document.querySelector(s);
+const stageEl=$('#stage'),canvas=$('#c');
+let RM=matchMedia('(prefers-reduced-motion: reduce)').matches;
+matchMedia('(prefers-reduced-motion: reduce)').addEventListener('change',e=>RM=e.matches);
+const setStatus=m=>$('#status').textContent=m;
+let actx=null;
+function chime(kind){try{actx=actx||new (window.AudioContext||window.webkitAudioContext)();if(actx.state==='suspended')actx.resume();
+  ({ok:[660,880],drop:[440,330],open:[523,659,784]}[kind]||[600]).forEach((f,i)=>{const o=actx.createOscillator(),g=actx.createGain(),t=actx.currentTime+i*0.11;o.frequency.value=f;g.gain.setValueAtTime(0.0001,t);g.gain.exponentialRampToValueAtTime(0.1,t+0.02);g.gain.exponentialRampToValueAtTime(0.0001,t+0.25);o.connect(g).connect(actx.destination);o.start(t);o.stop(t+0.3)})}catch(e){}}
+
+/* ---------------- renderer ---------------- */
+const renderer=new THREE.WebGLRenderer({canvas,antialias:true,alpha:true});
+renderer.setPixelRatio(Math.min(2,window.devicePixelRatio||1));
+renderer.setClearColor(0x000000,0);
+renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;
+renderer.outputEncoding=THREE.sRGBEncoding;
+renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.05;
+const scene=new THREE.Scene(),camera=new THREE.PerspectiveCamera(30,1,0.05,50);
+scene.add(new THREE.HemisphereLight(0xffffff,0x6f6c64,0.5));
+const key=new THREE.DirectionalLight(0xffffff,1.15);key.position.set(2.4,3.6,3.2);key.castShadow=true;key.shadow.mapSize.set(2048,2048);
+Object.assign(key.shadow.camera,{left:-1.4,right:1.4,top:1.8,bottom:-0.6,near:0.5,far:10});key.shadow.bias=-0.0004;key.shadow.radius=4;scene.add(key);
+const rim=new THREE.DirectionalLight(0xdfe9ff,0.55);rim.position.set(-2.8,2.2,-2.4);scene.add(rim);
+const fillL=new THREE.DirectionalLight(0xffffff,0.25);fillL.position.set(-2,0.8,2.5);scene.add(fillL);
+const ground=new THREE.Mesh(new THREE.PlaneGeometry(30,30),new THREE.ShadowMaterial({opacity:0.28}));ground.rotation.x=-Math.PI/2;ground.receiveShadow=true;scene.add(ground);
+
+const std=(c,r=0.6,m=0)=>new THREE.MeshStandardMaterial({color:c,roughness:r,metalness:m});
+const M={
+  body:std('#1c1d1b',0.5,0.3),bodyDark:std('#121311',0.6,0.2),inner:std('#e9e8e3',0.85),shelf:std('#d3d2cc',0.5,0.3),
+  lime:std('#c6f432',0.45),metal:std('#b9bbb6',0.3,0.8),coil:std('#c9cbc6',0.25,0.9),tray:std('#121311',0.8),
+  glass:new THREE.MeshStandardMaterial({color:'#e8f1f2',roughness:0.05,metalness:0.1,transparent:true,opacity:0.14,depthWrite:false}),
+  flap:new THREE.MeshStandardMaterial({color:'#1a1c1a',roughness:0.15,metalness:0.2,transparent:true,opacity:0.72}),
+  ledW:new THREE.MeshBasicMaterial({color:'#fffdf2',toneMapped:false}),
+  ledLime:new THREE.MeshStandardMaterial({color:'#c6f432',emissive:new THREE.Color('#c6f432'),emissiveIntensity:0.4,roughness:0.4})
+};
+function rrPath(p,cx,cy,w,h,r){const x=cx-w/2,y=cy-h/2;p.moveTo(x+r,y);p.lineTo(x+w-r,y);p.quadraticCurveTo(x+w,y,x+w,y+r);p.lineTo(x+w,y+h-r);p.quadraticCurveTo(x+w,y+h,x+w-r,y+h);p.lineTo(x+r,y+h);p.quadraticCurveTo(x,y+h,x,y+h-r);p.lineTo(x,y+r);p.quadraticCurveTo(x,y,x+r,y);return p}
+const rrShape=(cx,cy,w,h,r)=>rrPath(new THREE.Shape(),cx,cy,w,h,r);
+const rrHole=(cx,cy,w,h,r)=>rrPath(new THREE.Path(),cx,cy,w,h,r);
+const extrude=(shape,depth,b=0.008)=>new THREE.ExtrudeGeometry(shape,{depth,bevelEnabled:b>0,bevelThickness:b,bevelSize:b,bevelSegments:3,curveSegments:10});
+function mesh(geo,mat){const m=new THREE.Mesh(geo,mat);m.castShadow=true;m.receiveShadow=true;return m}
+function boxM(w,h,d,mat,x,y,z){const m=mesh(new THREE.BoxGeometry(w,h,d),mat);m.position.set(x,y,z);return m}
+const labels=[];
+function canvasPlane(w,h,pxW,draw,opts={}){
+  const cv=document.createElement('canvas');cv.width=pxW;cv.height=Math.round(pxW*h/w);
+  const ctx=cv.getContext('2d'),tex=new THREE.CanvasTexture(cv);tex.encoding=THREE.sRGBEncoding;tex.anisotropy=8;
+  const mat=opts.basic?new THREE.MeshBasicMaterial({map:tex,toneMapped:false,transparent:!!opts.transparent}):new THREE.MeshStandardMaterial({map:tex,roughness:0.6,transparent:!!opts.transparent});
+  const m=new THREE.Mesh(new THREE.PlaneGeometry(w,h),mat);m.receiveShadow=!opts.basic;
+  const L={mesh:m,redraw(){ctx.textAlign='left';ctx.textBaseline='alphabetic';ctx.clearRect(0,0,cv.width,cv.height);draw(ctx,cv.width,cv.height);tex.needsUpdate=true}};
+  labels.push(L);L.redraw();return L;
+}
+const DF='"Space Grotesk", Inter, sans-serif',BF='Inter, sans-serif';
+function rr2(ctx,x,y,w,h,r){ctx.beginPath();ctx.moveTo(x+r,y);ctx.arcTo(x+w,y,x+w,y+h,r);ctx.arcTo(x+w,y+h,x,y+h,r);ctx.arcTo(x,y+h,x,y,r);ctx.arcTo(x,y,x+w,y,r);ctx.closePath()}
+function drawQR(ctx,ox,oy,s){
+  const n=25,cell=s/n;ctx.fillStyle='#fff';rr2(ctx,ox-s*0.05,oy-s*0.05,s*1.1,s*1.1,s*0.06);ctx.fill();
+  ctx.fillStyle='#111';let seed=7;const rnd=()=>(seed=(seed*9301+49297)%233280)/233280;
+  for(let y=0;y<n;y++)for(let x=0;x<n;x++){const f=(x<8&&y<8)||(x>n-9&&y<8)||(x<8&&y>n-9);if(!f&&rnd()>0.52)ctx.fillRect(ox+x*cell,oy+y*cell,cell+0.5,cell+0.5)}
+  [[0,0],[n-7,0],[0,n-7]].forEach(([x,y])=>{ctx.fillRect(ox+x*cell,oy+y*cell,7*cell,7*cell);ctx.fillStyle='#fff';ctx.fillRect(ox+(x+1)*cell,oy+(y+1)*cell,5*cell,5*cell);ctx.fillStyle='#111';ctx.fillRect(ox+(x+2)*cell,oy+(y+2)*cell,3*cell,3*cell)});
+}
+
+/* ---------------- items ---------------- */
+function plugHead(kind,mat){const g=new THREE.Group();g.add(boxM(0.017,0.03,0.01,mat,0,0,0));g.add(boxM({c:0.011,l:0.008,a:0.016}[kind]||0.01,0.012,0.005,M.metal,0,-0.021,0));return g}
+function makeCable(col,a,b){
+  const g=new THREE.Group(),mat=std(col,0.55);
+  for(let k=0;k<3;k++){const t=mesh(new THREE.TorusGeometry(0.05-k*0.004,0.0062,10,36),mat);t.position.z=k*0.011-0.011;t.rotation.z=k*0.5;t.rotation.y=(k-1)*0.12;g.add(t)}
+  [[-0.028,a],[0.028,b]].forEach(([x,k])=>{const tail=mesh(new THREE.CylinderGeometry(0.0055,0.0055,0.05,8),mat);tail.position.set(x,-0.07,0.005);g.add(tail);const h=plugHead(k,mat);h.position.set(x,-0.108,0.005);g.add(h)});
+  g.add(boxM(0.022,0.013,0.006,M.lime,0.047,0.03,0.012));return g;
+}
+function makeAdapter(col){
+  const g=new THREE.Group(),mat=std(col,0.6);
+  const body=mesh(extrude(rrShape(0,0,0.085,0.085,0.014),0.06,0.006),mat);body.position.z=-0.03;g.add(body);
+  g.add(boxM(0.024,0.008,0.004,M.bodyDark,0,0,0.037));
+  [[0,0.022],[-0.022,-0.015],[0.022,-0.015]].forEach(([x,y])=>g.add(boxM(0.007,0.02,0.03,M.metal,x,y,-0.05)));
+  g.add(boxM(0.022,0.013,0.006,M.lime,0.027,0.03,0.034));return g;
+}
+const KINDS={
+  android:{label:'Android & new iPhone',make:()=>makeCable('#f1f1ee','c','c'),cable:true},
+  older:{label:'Older iPhone',make:()=>makeCable('#fafaf8','c','l'),cable:true},
+  laptop:{label:'Laptop-to-phone',make:()=>makeCable('#2b2c2a','a','c'),cable:true},
+  charger:{label:'UK wall charger',make:()=>makeAdapter('#f4f4f1'),cable:false},
+  spare:{label:'Spare cable',make:()=>makeCable('#c7c3bb','c','c'),cable:true}
+};
+function buildItem(kind){const g=KINDS[kind].make();g.userData.item=true;g.scale.setScalar(KINDS[kind].cable?0.95:1.05);g.traverse(o=>{if(o.isMesh)o.castShadow=true});return g}
+
+/* ---------------- machine ---------------- */
+const machine=new THREE.Group();scene.add(machine);
+const W=1.0,H=1.36,D=0.5,ZF=0.25;          // overall size; front face z
+const CAB={x0:-0.5,x1:0.14,cx:-0.18};        // left glass cabinet
+const COL={x0:0.14,x1:0.5,cx:0.32};          // right column
+const WIN={cx:-0.18,cy:0.765,w:0.58,h:0.91};   // window opening
+const SCR={cx:0.32,cy:1.08,w:0.27,h:0.36};   // screen opening
+const HAT={cx:0.32,cy:0.25,w:0.24,h:0.2};    // collect & return opening
+const Y0=0.06;                               // body starts above plinth
+// plinth
+machine.add(boxM(W-0.04,Y0,D-0.04,M.bodyDark,0,Y0/2,0));
+// front plate with openings
+const front=rrShape(0,Y0+(H-Y0)/2,W,H-Y0,0.035);
+front.holes.push(rrHole(WIN.cx,WIN.cy,WIN.w,WIN.h,0.018));
+front.holes.push(rrHole(SCR.cx,SCR.cy,SCR.w,SCR.h,0.02));
+front.holes.push(rrHole(HAT.cx,HAT.cy,HAT.w,HAT.h,0.022));
+const fp=mesh(extrude(front,0.03,0.006),M.body);fp.position.z=ZF-0.03;machine.add(fp);
+// shell: sides, top, back, floor
+const shellD=D-0.03;
+machine.add(boxM(0.03,H-Y0,shellD,M.body,-W/2+0.015,Y0+(H-Y0)/2,-0.015));
+machine.add(boxM(0.03,H-Y0,shellD,M.body,W/2-0.015,Y0+(H-Y0)/2,-0.015));
+machine.add(boxM(W,0.03,shellD,M.body,0,H-0.015,-0.015));
+machine.add(boxM(W,H-Y0,0.02,M.body,0,Y0+(H-Y0)/2,-D/2+0.01));
+machine.add(boxM(W,0.02,shellD,M.bodyDark,0,Y0+0.01,-0.015));
+// cabinet interior
+machine.add(boxM(WIN.w+0.02,WIN.h+0.04,0.01,M.inner,CAB.cx,WIN.cy,-D/2+0.03));
+machine.add(boxM(0.012,WIN.h+0.04,shellD-0.05,M.inner,CAB.x0+0.031,WIN.cy,-0.01));
+machine.add(boxM(0.02,H-Y0-0.03,shellD,M.bodyDark,CAB.x1+0.0,Y0+(H-Y0)/2,-0.015)); // divider wall
+machine.add(boxM(WIN.w+0.02,0.012,shellD-0.05,M.inner,CAB.cx,WIN.cy+WIN.h/2+0.015,-0.01));
+// warm interior light
+const pl=new THREE.PointLight(0xfff3dc,0.55,1.6,2);pl.position.set(CAB.cx,1.15,0.05);machine.add(pl);
+const pl2=new THREE.PointLight(0xfff3dc,0.3,1.2,2);pl2.position.set(CAB.cx,0.55,0.1);machine.add(pl2);
+
+/* shelves + spirals */
+const SHELF_Y=[1.0,0.74,0.48],SLOT_X=[-0.375,-0.18,0.015],SLOT_D=0.36;
+const LAYOUT=[['android','android','older'],['older','laptop','laptop'],['charger','charger',null]];
+const slots=[];
+class Helix extends THREE.Curve{constructor(r,len,turns){super();this.r=r;this.len=len;this.turns=turns}getPoint(t,v=new THREE.Vector3()){const a=t*this.turns*Math.PI*2;return v.set(Math.cos(a)*this.r,Math.sin(a)*this.r,-t*this.len)}}
+const helixGeo=new THREE.TubeGeometry(new Helix(0.058,SLOT_D,4.5),220,0.0035,6,false);
+SHELF_Y.forEach((sy,r)=>{
+  machine.add(boxM(WIN.w+0.02,0.012,shellD-0.06,M.shelf,CAB.cx,sy,-0.015));
+  machine.add(boxM(WIN.w+0.02,0.03,0.012,M.bodyDark,CAB.cx,sy-0.004,ZF-0.055));  // price lip
+  const led=new THREE.Mesh(new THREE.BoxGeometry(WIN.w-0.04,0.004,0.01),M.ledW);led.position.set(CAB.cx,sy+0.245,ZF-0.07);if(r>0||true)machine.add(led);
+  SLOT_X.forEach((sx,c)=>{
+    const kind=LAYOUT[r][c];
+    const coil=new THREE.Group();coil.position.set(sx,sy+0.065,ZF-0.08);
+    const h=mesh(helixGeo,M.coil);coil.add(h);
+    const motor=boxM(0.03,0.03,0.02,M.bodyDark,0,0,-SLOT_D-0.01);coil.add(motor);
+    machine.add(coil);
+    const lab=canvasPlane(0.17,0.024,384,(ctx,w,hh)=>{ctx.fillStyle='#1b1c1a';ctx.fillRect(0,0,w,hh);ctx.textBaseline='middle';
+
+      ctx.fillStyle='#e9e8e3';ctx.font=`500 ${hh*0.52}px ${BF}`;const k2=(slots.find(z=>z.r===r&&z.c===c)||{}).kind;const kk=k2===undefined?kind:k2;ctx.textAlign='center';ctx.fillText(kk?KINDS[kk].label:'Empty',w/2,hh/2+1)});
+    lab.mesh.position.set(sx,sy-0.004,ZF-0.0485);machine.add(lab.mesh);
+    const s={r,c,sx,sy,coil,kind,items:[],rot:0,target:0,label:lab};
+    if(kind)for(let k=0;k<2;k++)addItemToSlot(s,kind,k);
+    slots.push(s);
+  });
+});
+function itemPos(s,k){const zFront=ZF-0.08-0.06;return new THREE.Vector3(s.sx,s.sy+(KINDS[s.kind||'spare'].cable?0.14:0.055),zFront-k*0.15)}
+function addItemToSlot(s,kind,k){const it=buildItem(kind);it.position.copy(itemPos(s,k));machine.add(it);s.items.push(it);return it}
+// drop ramp (sloping to the right, into the column)
+const ramp=boxM(WIN.w+0.02,0.012,shellD-0.06,M.shelf,CAB.cx,0.3,-0.015);ramp.rotation.z=-0.06;machine.add(ramp);
+
+/* glass */
+const glass=new THREE.Mesh(new THREE.PlaneGeometry(WIN.w,WIN.h),M.glass);glass.position.set(WIN.cx,WIN.cy,ZF-0.012);machine.add(glass);
+const streak=new THREE.Mesh(new THREE.PlaneGeometry(0.05,WIN.h*1.1),new THREE.MeshBasicMaterial({color:'#ffffff',transparent:true,opacity:0.06,depthWrite:false,toneMapped:false}));
+streak.position.set(WIN.cx-0.12,WIN.cy,ZF-0.011);streak.rotation.z=-0.35;machine.add(streak);
+
+/* header wordmark on the cabinet */
+const head=canvasPlane(0.58,0.11,1024,(ctx,w,h)=>{ctx.fillStyle='#1c1d1b';ctx.fillRect(0,0,w,h);ctx.textBaseline='middle';
+  ctx.font=`700 ${h*0.62}px ${DF}`;ctx.fillStyle='#c6f432';ctx.fillText('plug',10,h*0.52);const pw=ctx.measureText('plug').width;ctx.fillStyle='#f3f2ee';ctx.fillText('gd',10+pw,h*0.52);
+  ctx.textAlign='right';ctx.fillStyle='#a8a8a2';ctx.font=`500 ${h*0.2}px ${BF}`;ctx.fillText("London's shared drawer",w-10,h*0.52)});
+head.mesh.position.set(WIN.cx,WIN.cy+WIN.h/2+0.065,ZF+0.0065);machine.add(head.mesh);
+
+/* screen */
+machine.add(boxM(SCR.w+0.004,SCR.h+0.004,0.02,std('#0b0b0b',0.25,0.4),SCR.cx,SCR.cy,ZF-0.012));
+let screenMode='idle',screenText={};
+const screen=canvasPlane(SCR.w-0.03,SCR.h-0.03,600,(ctx,w,h)=>{
+  ctx.fillStyle='#f7f7f4';ctx.fillRect(0,0,w,h);ctx.textBaseline='middle';ctx.textAlign='center';
+  const logo=(y,size)=>{ctx.font=`700 ${size}px ${DF}`;const a=ctx.measureText('PLUG').width,b=ctx.measureText('GD').width,x=(w-a-b)/2;ctx.textAlign='left';ctx.fillStyle='#3bb84a';ctx.fillText('PLUG',x,y);ctx.fillStyle='#151515';ctx.fillText('GD',x+a,y);ctx.textAlign='center'};
+  if(screenMode==='idle'){
+    logo(h*0.12,h*0.075);const q=w*0.5;drawQR(ctx,(w-q)/2,h*0.24,q);
+    ctx.fillStyle='#151515';ctx.font=`600 ${h*0.04}px ${BF}`;ctx.fillText('Scan to connect',w/2,h*0.7);
+    ctx.fillStyle='#5d5d57';ctx.font=`500 ${h*0.026}px ${BF}`;ctx.fillText('Scan  →  take a cable  →  bring it back  →  give your spares',w/2,h*0.78);
+    ctx.fillStyle='#c6f432';rr2(ctx,w*0.18,h*0.86,w*0.64,h*0.07,h*0.035);ctx.fill();ctx.fillStyle='#151515';ctx.font=`600 ${h*0.03}px ${BF}`;ctx.fillText('3 free opens for new users',w/2,h*0.895);
+  }else{
+    logo(h*0.1,h*0.05);
+    ctx.fillStyle='#151515';ctx.font=`700 ${h*0.065}px ${DF}`;
+    (screenText.title||'').split('\n').forEach((l,i)=>ctx.fillText(l,w/2,h*0.36+i*h*0.08));
+    ctx.fillStyle='#5d5d57';ctx.font=`500 ${h*0.036}px ${BF}`;ctx.fillText(screenText.sub||'',w/2,h*0.58);
+    if(screenText.arrow){ctx.fillStyle='#3bb84a';ctx.font=`700 ${h*0.16}px ${BF}`;ctx.fillText('↓',w/2,h*0.8)}
+    if(screenText.badge){ctx.fillStyle='#c6f432';rr2(ctx,w*0.25,h*0.74,w*0.5,h*0.1,h*0.05);ctx.fill();ctx.fillStyle='#151515';ctx.font=`700 ${h*0.05}px ${DF}`;ctx.fillText(screenText.badge,w/2,h*0.79)}
+  }
+},{basic:true});
+screen.mesh.position.set(SCR.cx,SCR.cy,ZF-0.001);machine.add(screen.mesh);
+function setScreen(mode,t){screenMode=mode;screenText=t||{};screen.redraw()}
+
+/* label above the opening */
+const hatLab=canvasPlane(0.28,0.04,600,(ctx,w,h)=>{ctx.fillStyle='#1c1d1b';ctx.fillRect(0,0,w,h);ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillStyle='#f3f2ee';ctx.font=`700 ${h*0.55}px ${DF}`;ctx.fillText('Collect & return here  ↓',w/2,h/2+1)});
+hatLab.mesh.position.set(HAT.cx,HAT.cy+HAT.h/2+0.035,ZF+0.0065);machine.add(hatLab.mesh);
+
+/* collect & return opening: tray cavity, LED frame, flap */
+const tray=new THREE.Group();tray.position.set(HAT.cx,HAT.cy,0);machine.add(tray);
+const tw=HAT.w-0.01,th=HAT.h-0.01,td=0.2;
+tray.add(boxM(tw,0.006,td,M.tray,0,-th/2,ZF-0.03-td/2));tray.add(boxM(tw,0.006,td,M.tray,0,th/2,ZF-0.03-td/2));
+tray.add(boxM(0.006,th,td,M.tray,-tw/2,0,ZF-0.03-td/2));tray.add(boxM(0.006,th,td,M.tray,tw/2,0,ZF-0.03-td/2));
+tray.add(boxM(tw,th,0.006,M.tray,0,0,ZF-0.03-td));
+const trayLight=new THREE.Mesh(new THREE.BoxGeometry(tw-0.03,0.004,0.02),M.ledW);trayLight.position.set(0,th/2-0.006,ZF-0.06);tray.add(trayLight);
+const ring=new THREE.Shape();rrPath(ring,0,0,HAT.w+0.03,HAT.h+0.03,0.03);ring.holes.push(rrHole(0,0,HAT.w+0.004,HAT.h+0.004,0.022));
+const ringM=mesh(extrude(ring,0.004,0),M.ledLime);ringM.castShadow=false;ringM.position.set(HAT.cx,HAT.cy,ZF+0.001);machine.add(ringM);
+const flapPivot=new THREE.Group();flapPivot.position.set(HAT.cx,HAT.cy+HAT.h/2-0.004,ZF-0.012);machine.add(flapPivot);
+const flap=mesh(new THREE.BoxGeometry(HAT.w-0.006,HAT.h-0.008,0.006),M.flap);flap.position.y=-(HAT.h-0.008)/2;flapPivot.add(flap);
+flapPivot.add(boxM(0.06,0.008,0.004,M.lime,0,-HAT.h+0.02,0.004));
+const flapS={rot:0,target:0};
+let ledPulse=0;
+
+machine.traverse(o=>{if(o.isMesh&&o.material!==M.glass&&o.material!==M.ledW&&!(o.material.map&&o.material.isMeshBasicMaterial))o.castShadow=true});
+glass.castShadow=false;streak.castShadow=false;
+
+/* ---------------- camera ---------------- */
+const CAM={theta:0.5,phi:1.33,dist:3.4,target:new THREE.Vector3(0,0.7,0)};let goal=null,spin=false;
+const tanH=Math.tan(THREE.MathUtils.degToRad(15));
+const fitDist=()=>Math.max(2.6,Math.max(0.95/tanH, 0.75/(tanH*(camera.aspect||1.4))));
+const VIEWS={
+  hero:()=>({theta:0.5,phi:1.33,dist:fitDist(),target:new THREE.Vector3(0,0.7,0)}),
+  front:()=>({theta:0,phi:1.48,dist:fitDist(),target:new THREE.Vector3(0,0.7,0)}),
+  close:()=>({theta:0.32,phi:1.42,dist:Math.max(1.3,fitDist()*0.45),target:new THREE.Vector3(0.24,0.32,0.1)}),
+  shelf:()=>({theta:-0.15,phi:1.4,dist:Math.max(1.5,fitDist()*0.55),target:new THREE.Vector3(-0.18,0.6,0.05)})
+};
+const glide=v=>{goal=v};
+function placeCamera(){const s=Math.sin(CAM.phi);camera.position.set(CAM.target.x+CAM.dist*s*Math.sin(CAM.theta),CAM.target.y+CAM.dist*Math.cos(CAM.phi),CAM.target.z+CAM.dist*s*Math.cos(CAM.theta));camera.lookAt(CAM.target)}
+function updCam(dt){
+  if(spin&&!goal&&!RM)CAM.theta+=dt*0.25;
+  if(!goal)return;const k=RM?1:Math.min(1,dt*2.6);CAM.theta+=(goal.theta-CAM.theta)*k;CAM.phi+=(goal.phi-CAM.phi)*k;CAM.dist+=(goal.dist-CAM.dist)*k;CAM.target.lerp(goal.target,k);
+  if(Math.abs(goal.theta-CAM.theta)+Math.abs(goal.phi-CAM.phi)+Math.abs(goal.dist-CAM.dist)+CAM.target.distanceTo(goal.target)<0.002)goal=null;
+}
+function snap(v){Object.assign(CAM,{theta:v.theta,phi:v.phi,dist:v.dist});CAM.target.copy(v.target);goal=null}
+const ptrs=new Map();let last=null,pinch0=0;
+canvas.addEventListener('pointerdown',e=>{canvas.setPointerCapture(e.pointerId);ptrs.set(e.pointerId,{x:e.clientX,y:e.clientY});if(ptrs.size===1)last={x:e.clientX,y:e.clientY};else{const [a,b]=[...ptrs.values()];pinch0=Math.hypot(a.x-b.x,a.y-b.y)}});
+canvas.addEventListener('pointermove',e=>{if(!ptrs.has(e.pointerId))return;ptrs.set(e.pointerId,{x:e.clientX,y:e.clientY});
+  if(ptrs.size===2){const [a,b]=[...ptrs.values()],d=Math.hypot(a.x-b.x,a.y-b.y);if(pinch0)CAM.dist=THREE.MathUtils.clamp(CAM.dist*pinch0/d,1.0,8);pinch0=d;goal=null;return}
+  if(!last)return;CAM.theta-=(e.clientX-last.x)*0.007;CAM.phi=THREE.MathUtils.clamp(CAM.phi-(e.clientY-last.y)*0.007,0.4,1.56);last={x:e.clientX,y:e.clientY};goal=null});
+const endP=e=>{ptrs.delete(e.pointerId);if(ptrs.size<2)pinch0=0;if(!ptrs.size)last=null};
+canvas.addEventListener('pointerup',endP);canvas.addEventListener('pointercancel',endP);
+canvas.addEventListener('wheel',e=>{e.preventDefault();CAM.dist=THREE.MathUtils.clamp(CAM.dist*(1+e.deltaY*0.0012),1.0,8);goal=null},{passive:false});
+canvas.addEventListener('keydown',e=>{const k=e.key;if(k==='ArrowLeft')CAM.theta-=0.08;else if(k==='ArrowRight')CAM.theta+=0.08;else if(k==='ArrowUp')CAM.phi=Math.max(0.4,CAM.phi-0.06);else if(k==='ArrowDown')CAM.phi=Math.min(1.56,CAM.phi+0.06);else return;goal=null;e.preventDefault()});
+
+/* ---------------- demo sequences ---------------- */
+let anims=[],timers=[],busy=false;
+const after=(ms,fn)=>timers.push(setTimeout(fn,RM?Math.min(ms,200):ms));
+function anim(fn){anims.push(fn)}
+function setBusy(b){busy=b;['#bBorrow','#bReturn','#bGive'].forEach(id=>$(id).disabled=b)}
+function camFront(){const d=new THREE.Vector3();camera.getWorldDirection(d);return camera.position.clone().add(d.multiplyScalar(0.6)).add(new THREE.Vector3(0,-0.1,0))}
+function toLocal(v){return machine.worldToLocal(v.clone())}
+function fadeOut(obj,done){obj.traverse(o=>{if(o.isMesh){o.material=o.material.clone();o.material.transparent=true}});let t=0;anim(dt=>{t+=dt*2;obj.traverse(o=>{if(o.isMesh)o.material.opacity=Math.max(0,1-t)});if(t>=1){done();return true}})}
+function moveTo(obj,to,dur,done,ease=true){const from=obj.position.clone();let t=0;if(RM){obj.position.copy(to);done&&done();return}anim(dt=>{t=Math.min(1,t+dt/dur);const e=ease?t*t*(3-2*t):t;obj.position.lerpVectors(from,to,e);if(t>=1){done&&done();return true}})}
+function openFlap(){flapS.target=1.15;ledPulse=1;chime('open')}
+function closeFlap(){flapS.target=0;ledPulse=0}
+
+function borrow(){
+  const s=slots.find(x=>x.r===1&&x.c===1&&x.items.length)||slots.find(x=>x.items.length);
+  if(!s){setStatus('The machine is empty.');return}
+  setBusy(true);glide(VIEWS.shelf());
+  setScreen('msg',{title:'Dispensing',sub:`${KINDS[s.kind].label} cable`});
+  setStatus(`Borrow started. The spiral holding the ${KINDS[s.kind].label} cable is turning.`);
+  const it=s.items.shift();
+  after(700,()=>{
+    s.target+=Math.PI*2;
+    moveTo(it,new THREE.Vector3(it.position.x,it.position.y,ZF-0.07),RM?0:1.1,()=>{
+      chime('drop');
+      // fall to ramp
+      let vy=0;const rampY=x=>0.3-(x-CAB.cx)*0.06;const floor=rampY(s.sx)+0.1;
+      if(RM){it.position.y=floor}
+      anim(dt=>{if(RM)return true;vy-=3.2*dt;it.position.y+=vy*dt;it.rotation.x+=dt*3;if(it.position.y<=floor){it.position.y=floor;return true}});
+      after(900,()=>{
+        it.rotation.set(Math.PI/2,0,0);it.position.y=rampY(it.position.x)+0.02;
+        moveTo(it,new THREE.Vector3(CAB.x1+0.06,rampY(CAB.x1)+0.02,0.0),RM?0:0.9,()=>{
+          // reappear in the tray
+          it.rotation.set(0.2,0.4,0);it.position.set(HAT.cx,HAT.cy-0.035,ZF-0.13);
+          glide(VIEWS.close());
+          // move second item forward
+          if(s.items[0])moveTo(s.items[0],itemPos(s,0),1.0);
+          openFlap();setScreen('msg',{title:'Collect it\nbelow',sub:'Return to any box within 48 hours',arrow:true});
+          setStatus('The cable landed in the bottom-right opening. The flap opened and the light turned on: collect it here.');
+          after(2200,()=>{
+            moveTo(it,new THREE.Vector3(HAT.cx,HAT.cy-0.035,ZF+0.03),RM?0:0.8,()=>fadeOut(it,()=>{machine.remove(it)}));
+            after(1100,()=>{closeFlap();chime('ok');setScreen('msg',{title:'Enjoy!',sub:'Your loan has started',badge:'48 h'});
+              after(2200,()=>{setScreen('idle');glide(VIEWS.hero());setBusy(false);setStatus('Borrow finished. The machine is idle again.')})});
+          });
+        },false);
+      });
+    });
+  });
+}
+function giveBack(kind,isSpare){
+  const target=slots.find(x=>x.items.length<2&&(x.kind===kind||x.kind===null))||slots.find(x=>x.items.length<2);
+  if(!target){setStatus('Every space is full.');return}
+  setBusy(true);glide(VIEWS.close());
+  setScreen('msg',{title:isSpare?'Give a spare':'Return your\ncable',sub:'Put it in the opening below',arrow:true});
+  openFlap();setStatus(isSpare?'The flap opened for a donated spare cable.':'The flap opened for a return.');
+  const inTray=new THREE.Vector3(HAT.cx,HAT.cy-0.035,ZF-0.13),atMouth=new THREE.Vector3(HAT.cx,HAT.cy-0.035,ZF+0.01);
+  const it=buildItem(kind);it.rotation.set(0.2,0.4,0);it.position.copy(atMouth);it.scale.multiplyScalar(0.01);machine.add(it);
+  after(700,()=>{
+    let t=0;const full=it.scale.x*100;anim(dt=>{t=Math.min(1,t+dt*(RM?99:3));it.scale.setScalar(full*t);return t>=1});
+    moveTo(it,inTray,RM?0:1.0,()=>{
+      chime('drop');setStatus('The cable is in the opening. The machine is checking it.');
+      setScreen('msg',{title:'Checking',sub:'Testing charge and data lines'});
+      after(1300,()=>{
+        closeFlap();
+        after(400,()=>{machine.remove(it);
+        setScreen('msg',{title:isSpare?'Thank you':'Returned',sub:isSpare?'Cleaned and checked, then back on a shelf':'Thanks for bringing it back',badge:'+1 open'});
+        chime('ok');glide(VIEWS.shelf());
+        after(900,()=>{
+          if(!target.kind){target.kind=kind;target.label.redraw()}
+          const k=target.items.length;const ni=addItemToSlot(target,target.kind,k);ni.scale.multiplyScalar(0.01);
+          let t=0;const full=KINDS[target.kind].cable?0.95:1.05;anim(dt=>{t=Math.min(1,t+dt*(RM?99:1.6));ni.scale.setScalar(full*t);return t>=1});
+          setStatus(`The cable went back on the shelf with the ${KINDS[target.kind].label} cables.`);
+          after(2200,()=>{setScreen('idle');glide(VIEWS.hero());setBusy(false)});
+        });});
+      });
+    },true);
+  });
+}
+function resetAll(){
+  timers.forEach(clearTimeout);timers=[];anims=[];
+  [...scene.children].forEach(o=>{if(o.isGroup&&o!==machine)scene.remove(o)});
+  [...machine.children].forEach(o=>{if(o.userData.item)machine.remove(o)});
+  slots.forEach(s=>{s.items.forEach(i=>machine.remove(i));s.items=[];s.kind=LAYOUT[s.r][s.c];s.label.redraw();if(s.kind)for(let k=0;k<2;k++)addItemToSlot(s,s.kind,k);s.rot=s.target=0;s.coil.rotation.z=0});
+  flapS.rot=flapS.target=0;flapPivot.rotation.x=0;ledPulse=0;setScreen('idle');setBusy(false);snap(VIEWS.hero());
+}
+$('#bBorrow').addEventListener('click',()=>{if(!busy)borrow()});
+$('#bReturn').addEventListener('click',()=>{if(!busy)giveBack('laptop',false)});
+$('#bGive').addEventListener('click',()=>{if(!busy)giveBack('spare',true)});
+$('#bSpin').addEventListener('click',e=>{spin=!spin;e.currentTarget.setAttribute('aria-pressed',spin);setStatus(spin?'Turntable on.':'Turntable off.')});
+$('#bFront').addEventListener('click',()=>glide(VIEWS.front()));
+$('#bClose').addEventListener('click',()=>glide(VIEWS.close()));
+$('#bReset').addEventListener('click',()=>{resetAll();setStatus('Reset: the machine is fully stocked and idle.')});
+
+/* ---------------- loop ---------------- */
+function resize(){const r=stageEl.getBoundingClientRect();renderer.setSize(r.width,r.height,false);camera.aspect=r.width/Math.max(1,r.height);camera.updateProjectionMatrix()}
+new ResizeObserver(resize).observe(stageEl);
+let prev=performance.now(),time=0;
+function loop(now){
+  const dt=Math.min(0.05,(now-prev)/1000);prev=now;time+=dt;
+  slots.forEach(s=>{s.rot=RM?s.target:s.rot+(s.target-s.rot)*Math.min(1,dt*2.2);s.coil.rotation.z=s.rot});
+  flapS.rot=RM?flapS.target:flapS.rot+(flapS.target-flapS.rot)*Math.min(1,dt*6);flapPivot.rotation.x=flapS.rot;
+  M.ledLime.emissiveIntensity=ledPulse?(RM?1.6:1.1+0.6*Math.sin(time*5)):0.35;
+  const cur=anims;anims=[];const keep=cur.filter(f=>!f(dt));anims=keep.concat(anims);
+  updCam(dt);placeCamera();renderer.render(scene,camera);requestAnimationFrame(loop);
+}
+resize();snap(VIEWS.hero());
+if(document.fonts&&document.fonts.ready)document.fonts.ready.then(()=>labels.forEach(l=>l.redraw()));
+requestAnimationFrame(loop);
+})();
+</script>
+</body>
+</html>
